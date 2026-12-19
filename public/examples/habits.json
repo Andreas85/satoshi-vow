@@ -1,0 +1,20 @@
+{
+  "version": "HP1",
+  "network": "testnet4",
+  "btc": "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
+  "profile": {
+    "name": "Live lookup example",
+    "website": "https://example.com"
+  },
+  "entries": [
+    {
+      "type": "start",
+      "rule": "Walk outside for 30 minutes before noon.",
+      "change_sats": 200000,
+      "end_sats": 300000,
+      "charity": "tb1q8openbooks4charity0address0demo9k2m1",
+      "until": "2027-12-19"
+    }
+  ],
+  "updates": []
+}

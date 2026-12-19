@@ -1,0 +1,13 @@
+{
+  "name": "@habitproof/cli",
+  "version": "1.0.0",
+  "description": "Read-only HabitProof HP1 command-line verifier. Never handles private keys.",
+  "type": "module",
+  "bin": {
+    "habitproof": "./src/main.ts"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@habitproof/core": "1.0.0"
+  }
+}
