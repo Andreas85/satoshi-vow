@@ -1,5 +1,5 @@
 {
-  "version": "HP1",
+  "version": "SV1",
   "network": "testnet4",
   "btc": "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
   "profile": {
@@ -12,9 +12,13 @@
       "rule": "Walk outside for 30 minutes before noon.",
       "change_sats": 200000,
       "end_sats": 300000,
-      "charity": "tb1q8openbooks4charity0address0demo9k2m1",
+      "change_payees": {
+        "open-books": "tb1q8openbooks4charity0address0demo9k2m1"
+      },
+      "end_payees": {
+        "open-books": "tb1q8openbooks4charity0address0demo9k2m1"
+      },
       "until": "2027-12-19"
     }
-  ],
-  "updates": []
+  ]
 }

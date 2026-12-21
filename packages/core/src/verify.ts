@@ -7,7 +7,8 @@ import {
 import { fetchHabitsJson } from "./fetch-habits";
 import { hashEntry } from "./hash";
 import { extractOpReturnPayloads } from "./opreturn";
-import { parseHp1Payload } from "./payload";
+import { parseSv1Payload } from "./payload";
+import { changePayees, endPayees, formatPayees, payeeAddresses } from "./payees";
 import { isUntilPast, parseHabitsFile, utcDateString } from "./schema";
 import type {
   AnchoredAction,
@@ -25,7 +26,6 @@ import type {
   StartEntry,
   VerifiedEntry,
   VerifiedHabit,
-  VerifiedUpdate,
   VerificationResult,
   VerifyOptions,
 } from "./types";
@@ -67,7 +67,7 @@ export async function verifyHabits(options: VerifyOptions): Promise<Verification
       transactions = transactions ?? (await provider.getAddressTransactions(address));
       init = findLatestInit(transactions, address, ignoredPayloads);
       if (!init) {
-        errors.push("No valid HP1:INIT URL was found for this address.");
+        errors.push("No valid SV1:INIT URL was found for this address.");
         return emptyResult({
           network: requestedNetwork,
           address,
@@ -85,7 +85,7 @@ export async function verifyHabits(options: VerifyOptions): Promise<Verification
 
     if (habitsJson === undefined) {
       if (!sourceUrl) {
-        errors.push("Provide a habits.json URL, a Bitcoin address, or a habits.json document.");
+        errors.push("Provide a JSON file URL, a Bitcoin address, or a JSON document.");
         return emptyResult({
           network: requestedNetwork,
           address,
@@ -101,17 +101,18 @@ export async function verifyHabits(options: VerifyOptions): Promise<Verification
       habitsJson = await fetchHabitsJson(sourceUrl, {
         fetchImpl: options.fetchImpl,
         requirePublicHost: options.fetchImpl ? false : true,
+        allowLocalhost: options.allowLocalhost,
       });
     }
 
     const habits = parseHabitsFile(habitsJson);
     if (options.network && options.network !== habits.network) {
       warnings.push(
-        `Requested network ${options.network} differs from habits.json network ${habits.network}. Using ${habits.network}.`,
+        `Requested network ${options.network} differs from JSON file network ${habits.network}. Using ${habits.network}.`,
       );
     }
     if (address && address !== habits.btc) {
-      errors.push("The lookup address does not match habits.json btc.");
+      errors.push("The lookup address does not match JSON file btc.");
     }
     address = habits.btc;
 
@@ -129,7 +130,7 @@ export async function verifyHabits(options: VerifyOptions): Promise<Verification
     if (!init) {
       init = findLatestInit(transactions, address, ignoredPayloads);
       if (sourceUrl && init && init.url !== sourceUrl) {
-        warnings.push(`Latest HP1:INIT URL is ${init.url}, which differs from the verified URL.`);
+        warnings.push(`Latest SV1:INIT URL is ${init.url}, which differs from the verified URL.`);
       }
     }
 
@@ -180,7 +181,7 @@ function verifyLoaded(args: {
   const byHash = new Map<string, IndexedEntry>();
   for (const item of indexed) {
     if (byHash.has(item.hash)) {
-      args.warnings.push(`Duplicate entry hash ${item.hash} in habits.json.`);
+      args.warnings.push(`Duplicate entry hash ${item.hash} in the JSON file.`);
     } else {
       byHash.set(item.hash, item);
     }
@@ -195,7 +196,6 @@ function verifyLoaded(args: {
   }
 
   const looseEnds: LooseEnd[] = [];
-  const flaggedPayment = new Set<string>();
 
   for (const action of firstAnchor.values()) {
     const fileEntry = byHash.get(action.hash);
@@ -205,21 +205,23 @@ function verifyLoaded(args: {
         hash: action.hash,
         action: action.kind,
         txid: action.txid,
-        detail: `On-chain ${action.kind} hash is missing from habits.json.`,
+        detail: `On-chain ${action.kind} hash is missing from the JSON file.`,
         requiredSats: null,
         paidSats: null,
-        charity: null,
+        payee: null,
       });
-    } else if (!actionMatchesEntry(action.kind, fileEntry.entry)) {
+      continue;
+    }
+    if (!actionMatchesEntry(action.kind, fileEntry.entry)) {
       args.warnings.push(
-        `On-chain ${action.kind} hash ${action.hash} does not match the ${fileEntry.entry.type} entry in habits.json.`,
+        `On-chain ${action.kind} hash ${action.hash} does not match the ${fileEntry.entry.type} entry in the JSON file.`,
       );
+      continue;
     }
 
     if (action.kind === "C" || action.kind === "E") {
-      const payment = paymentForAction(action, fileEntry, byHash, firstAnchor, indexed, ordered, habits.btc);
+      const payment = paymentForAction(action, fileEntry, byHash);
       if (!payment.ok) {
-        flaggedPayment.add(action.txid + action.hash);
         looseEnds.push({
           kind: "Loose end (unpaid or underpaid penalty)",
           hash: action.hash,
@@ -228,23 +230,10 @@ function verifyLoaded(args: {
           detail: paymentDetail(action.kind, payment),
           requiredSats: payment.requiredSats,
           paidSats: payment.paidSats,
-          charity: payment.charity,
+          payee: payment.payee,
         });
       }
     }
-  }
-
-  const updatesByHash = new Map<string, VerifiedUpdate[]>();
-  const orphanUpdates: VerifiedUpdate[] = [];
-  for (const update of habits.updates) {
-    const verified: VerifiedUpdate = { ...update };
-    if (!byHash.has(update.entry_hash)) {
-      orphanUpdates.push(verified);
-      continue;
-    }
-    const list = updatesByHash.get(update.entry_hash) ?? [];
-    list.push(verified);
-    updatesByHash.set(update.entry_hash, list);
   }
 
   const verifiedEntries = new Map<string, VerifiedEntry>();
@@ -254,7 +243,7 @@ function verifyLoaded(args: {
     const anchored = Boolean(anchor && actionMatchesEntry(kind, item.entry));
     let payment: PaymentCheck | null = null;
     if (anchored && anchor && (item.entry.type === "change" || item.entry.type === "end")) {
-      payment = paymentForAction(anchor, item, byHash, firstAnchor, indexed, ordered, habits.btc);
+      payment = paymentForAction(anchor, item, byHash);
     }
     verifiedEntries.set(item.hash, {
       index: item.index,
@@ -264,7 +253,6 @@ function verifyLoaded(args: {
       anchor: anchored && anchor ? stripTx(anchor) : null,
       payment,
       status: anchored ? "Recorded" : "Unanchored draft",
-      updates: updatesByHash.get(item.hash) ?? [],
     });
   }
 
@@ -282,7 +270,7 @@ function verifyLoaded(args: {
 
   return {
     ok,
-    protocol: "HP1",
+    protocol: "SV1",
     network: habits.network,
     address: habits.btc,
     sourceUrl: args.sourceUrl,
@@ -291,7 +279,6 @@ function verifyLoaded(args: {
     habits: habitsOut,
     looseEnds,
     unanchoredDrafts,
-    orphanUpdates,
     ignoredPayloads: args.ignoredPayloads,
     warnings: args.warnings,
     errors: args.errors,
@@ -328,23 +315,26 @@ function buildHabits(
         warnings.push(`Entry ${cursor.hash} has more than one continuation; using the first in file order.`);
       }
       cursor = next[0];
-      if (cursor?.entry.type === "end") {
-        const endVerified = verifiedEntries.get(cursor.hash);
-        if (endVerified) chain.push(endVerified);
+      if (cursor?.entry.type === "end" || cursor?.entry.type === "complete") {
+        const closedVerified = verifiedEntries.get(cursor.hash);
+        if (closedVerified) chain.push(closedVerified);
         break;
       }
     }
 
     const startEntry = start.entry as StartEntry;
     let rule = startEntry.rule;
-    let charity = startEntry.charity;
+    let currentChangePayees = changePayees(startEntry);
+    let currentEndPayees = endPayees(startEntry);
     let changeSats = startEntry.change_sats;
     let endSats = startEntry.end_sats;
-    let until = startEntry.until;
+    let until = startEntry.until ?? null;
     let reason: string | null = null;
+    let proofUrl: string | null = null;
+    let completeNote: string | null = null;
     let tipAnchoredStartOrChange = false;
     let ended = false;
-    let changed = false;
+    let completed = false;
     let sawAnchored = false;
 
     for (const item of chain) {
@@ -352,17 +342,22 @@ function buildHabits(
       if (item.entry.type === "change") {
         if (item.payment && !item.payment.ok) continue;
         rule = item.entry.rule;
-        charity = item.entry.charity;
+        currentChangePayees = changePayees(item.entry);
+        currentEndPayees = endPayees(item.entry);
         changeSats = item.entry.change_sats;
         endSats = item.entry.end_sats;
-        until = item.entry.until;
-        changed = true;
+        until = item.entry.until ?? null;
         tipAnchoredStartOrChange = true;
         sawAnchored = true;
       } else if (item.entry.type === "end") {
         if (item.payment && !item.payment.ok) continue;
         reason = item.entry.reason;
         ended = true;
+        sawAnchored = true;
+      } else if (item.entry.type === "complete") {
+        completeNote = item.entry.note ?? null;
+        proofUrl = item.entry.proof_url ?? null;
+        completed = true;
         sawAnchored = true;
       } else if (item.entry.type === "start") {
         tipAnchoredStartOrChange = true;
@@ -373,22 +368,23 @@ function buildHabits(
     let status: HabitStatus;
     if (!sawAnchored) status = "Unanchored draft";
     else if (ended) status = "Ended";
-    else if (tipAnchoredStartOrChange && isUntilPast(until, now)) status = "Completed";
-    else if (changed) status = "Changed";
+    else if (completed) status = "Completed";
+    else if (tipAnchoredStartOrChange && until && isUntilPast(until, now)) status = "Deadline passed";
     else status = "Active";
 
-    const updates = chain.flatMap((item) => item.updates);
     habits.push({
       id: start.hash,
       status,
       rule,
-      charity,
+      changePayees: currentChangePayees,
+      endPayees: currentEndPayees,
       changeSats,
       endSats,
       until,
       reason,
+      proofUrl,
+      completeNote,
       entries: chain,
-      updates,
     });
   }
 
@@ -406,10 +402,10 @@ function collectActions(
     if (payloads.length === 0) continue;
     const spends = transactionSpendsAddress(tx, address);
     for (const payload of payloads) {
-      const parsed = parseHp1Payload(payload);
+      const parsed = parseSv1Payload(payload);
       if (!parsed) {
-        if (payload.startsWith("HP1:")) {
-          ignored.push({ txid: tx.txid, reason: "HP1 payload is malformed or exceeds 80 bytes", payload });
+        if (payload.startsWith("SV1:")) {
+          ignored.push({ txid: tx.txid, reason: "SV1 payload is malformed or exceeds 80 bytes", payload });
         }
         continue;
       }
@@ -447,7 +443,7 @@ function findLatestInit(
   for (const tx of ordered) {
     const payloads = extractOpReturnPayloads(tx);
     for (const payload of payloads) {
-      const parsed = parseHp1Payload(payload);
+      const parsed = parseSv1Payload(payload);
       if (!parsed || parsed.type !== "INIT") continue;
       if (!transactionSpendsAddress(tx, address)) {
         ignored.push({
@@ -470,47 +466,14 @@ function findLatestInit(
 
 function paymentForAction(
   action: SeenAction,
-  fileEntry: IndexedEntry | undefined,
+  fileEntry: IndexedEntry,
   byHash: Map<string, IndexedEntry>,
-  firstAnchor: Map<string, SeenAction>,
-  indexed: IndexedEntry[],
-  ordered: ChainTransaction[],
-  address: string,
 ): PaymentCheck {
-  if (fileEntry && (fileEntry.entry.type === "change" || fileEntry.entry.type === "end")) {
-    const previous = byHash.get(fileEntry.entry.prev) ?? null;
-    return paymentAgainst(action, previous);
+  if (fileEntry.entry.type !== "change" && fileEntry.entry.type !== "end") {
+    return paymentAgainst(action, null);
   }
-
-  const open = openHabitsBefore(action.tx, firstAnchor, byHash, indexed, ordered, address);
-  if (open.length === 1) return paymentAgainst(action, open[0]);
-  if (open.length === 0) return paymentAgainst(action, null);
-
-  const checks = open.map((previous) => paymentAgainst(action, previous));
-  if (checks.every((check) => !check.ok)) {
-    const paidChecks = checks.filter((check) => (check.paidSats ?? 0) > 0);
-    const focus = paidChecks.length === 1 ? paidChecks[0] : checks[0];
-    const required = paidChecks.length === 1
-      ? focus.requiredSats
-      : Math.min(...checks.map((check) => check.requiredSats ?? Number.POSITIVE_INFINITY));
-    return {
-      required: true,
-      ok: false,
-      requiredSats: required !== null && Number.isFinite(required) ? required : null,
-      paidSats: paidChecks.length === 1 ? focus.paidSats : Math.max(...checks.map((check) => check.paidSats ?? 0)),
-      charity: focus.charity,
-      previousHash: null,
-    };
-  }
-
-  return {
-    required: true,
-    ok: true,
-    requiredSats: null,
-    paidSats: null,
-    charity: null,
-    previousHash: null,
-  };
+  const previous = byHash.get(fileEntry.entry.prev) ?? null;
+  return paymentAgainst(action, previous);
 }
 
 function paymentAgainst(action: SeenAction, previous: IndexedEntry | null): PaymentCheck {
@@ -520,102 +483,62 @@ function paymentAgainst(action: SeenAction, previous: IndexedEntry | null): Paym
       ok: false,
       requiredSats: null,
       paidSats: null,
-      charity: null,
+      payee: null,
+      payees: null,
       previousHash: previous?.hash ?? null,
     };
   }
 
   const terms = previous.entry as StartEntry | ChangeEntry;
   const requiredSats = action.kind === "E" ? terms.end_sats : terms.change_sats;
-  const paidSats = paidToAddress(action.tx, terms.charity);
+  const payees = action.kind === "E" ? endPayees(terms) : changePayees(terms);
+  const best = bestPayeePayment(action.tx, payees);
   return {
     required: true,
-    ok: paidSats >= requiredSats,
+    ok: best.paidSats >= requiredSats,
     requiredSats,
-    paidSats,
-    charity: terms.charity,
+    paidSats: best.paidSats,
+    payee: best.address,
+    payees,
     previousHash: previous.hash,
   };
 }
 
-function openHabitsBefore(
-  tx: ChainTransaction,
-  firstAnchor: Map<string, SeenAction>,
-  byHash: Map<string, IndexedEntry>,
-  indexed: IndexedEntry[],
-  ordered: ChainTransaction[],
-  address: string,
-): IndexedEntry[] {
-  const txIndex = ordered.findIndex((item) => item.txid === tx.txid);
-  const priorActions = [...firstAnchor.values()].filter((action) => {
-    const index = ordered.findIndex((item) => item.txid === action.txid);
-    return index >= 0 && index < txIndex;
-  });
-
-  const anchored = new Map<string, SeenAction>();
-  for (const action of priorActions) {
-    anchored.set(`${action.kind}:${action.hash}`, action);
-  }
-
-  const tips: IndexedEntry[] = [];
-  for (const start of indexed.filter((item) => item.entry.type === "start")) {
-    const startAnchor = anchored.get(`S:${start.hash}`);
-    if (!startAnchor) continue;
-    let tip = start;
-    let closed = false;
-    let guard = 0;
-    while (guard++ < indexed.length + 1) {
-      const continuation = indexed.find(
-        (item) =>
-          (item.entry.type === "change" || item.entry.type === "end") &&
-          item.entry.prev === tip.hash &&
-          anchored.has(`${entryKind(item.entry)}:${item.hash}`),
-      );
-      if (!continuation) break;
-      if (continuation.entry.type === "end") {
-        const endAction = anchored.get(`E:${continuation.hash}`);
-        if (endAction) {
-          const payment = paymentForKnownPrevious(endAction, tip);
-          if (payment) closed = true;
-        }
-        break;
-      }
-      const changeAction = anchored.get(`C:${continuation.hash}`);
-      if (!changeAction) break;
-      const payment = paymentForKnownPrevious(changeAction, tip);
-      if (!payment) break;
-      tip = continuation;
+function bestPayeePayment(
+  tx: SeenAction["tx"],
+  payees: Record<string, string>,
+): { address: string | null; paidSats: number } {
+  let address: string | null = null;
+  let paidSats = 0;
+  for (const candidate of payeeAddresses(payees)) {
+    const paid = paidToAddress(tx, candidate);
+    if (address === null || paid > paidSats) {
+      address = candidate;
+      paidSats = paid;
     }
-    if (!closed) tips.push(tip);
   }
-
-  void byHash;
-  void address;
-  return tips;
-}
-
-function paymentForKnownPrevious(action: SeenAction, previous: IndexedEntry): boolean {
-  if (previous.entry.type !== "start" && previous.entry.type !== "change") return false;
-  const required = action.kind === "E" ? previous.entry.end_sats : previous.entry.change_sats;
-  return paidToAddress(action.tx, previous.entry.charity) >= required;
+  return { address, paidSats };
 }
 
 function paymentDetail(kind: "C" | "E", payment: PaymentCheck): string {
-  if (payment.requiredSats === null || payment.charity === null) {
-    return `On-chain ${kind} payment could not be matched to a previous charity commitment.`;
+  if (payment.requiredSats === null || !payment.payees) {
+    return `On-chain ${kind} payment could not be matched to a previous payee.`;
   }
-  return `On-chain ${kind} paid ${payment.paidSats ?? 0} sats to ${payment.charity}; ${payment.requiredSats} sats were required.`;
+  const paidTo = payment.payee ? ` to ${payment.payee}` : "";
+  return `On-chain ${kind} paid ${payment.paidSats ?? 0} sats${paidTo}; ${payment.requiredSats} sats were required to one of: ${formatPayees(payment.payees)}.`;
 }
 
-function actionMatchesEntry(kind: "S" | "C" | "E", entry: HabitEntry): boolean {
+function actionMatchesEntry(kind: "S" | "C" | "E" | "D", entry: HabitEntry): boolean {
   if (kind === "S") return entry.type === "start";
   if (kind === "C") return entry.type === "change";
+  if (kind === "D") return entry.type === "complete";
   return entry.type === "end";
 }
 
-function entryKind(entry: HabitEntry): "S" | "C" | "E" {
+function entryKind(entry: HabitEntry): "S" | "C" | "E" | "D" {
   if (entry.type === "start") return "S";
   if (entry.type === "change") return "C";
+  if (entry.type === "complete") return "D";
   return "E";
 }
 
@@ -644,7 +567,7 @@ function emptyResult(args: {
 }): VerificationResult {
   return {
     ok: false,
-    protocol: "HP1",
+    protocol: "SV1",
     network: args.network,
     address: args.address,
     sourceUrl: args.sourceUrl,
@@ -653,7 +576,6 @@ function emptyResult(args: {
     habits: [],
     looseEnds: [],
     unanchoredDrafts: [],
-    orphanUpdates: [],
     ignoredPayloads: args.ignoredPayloads,
     warnings: args.warnings,
     errors: args.errors,

@@ -33,6 +33,22 @@ export function parseHttpUrl(value: string): URL {
   return url;
 }
 
+export function isLocalhostHost(host: string): boolean {
+  const normalized = host.replace(/^\[|\]$/g, "").toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized.endsWith(".localhost")
+  );
+}
+
+export async function assertPublicOrLocalHttpUrl(value: string): Promise<URL> {
+  const url = parseHttpUrl(value);
+  if (isLocalhostHost(url.hostname)) return url;
+  return assertPublicHttpUrl(value);
+}
+
 export async function assertPublicHttpUrl(value: string): Promise<URL> {
   const url = parseHttpUrl(value);
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();

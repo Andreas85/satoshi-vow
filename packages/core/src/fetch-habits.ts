@@ -1,4 +1,9 @@
-import { assertPublicHttpUrl, parseHttpUrl, UnsafeUrlError } from "./safe-url";
+import {
+  assertPublicHttpUrl,
+  assertPublicOrLocalHttpUrl,
+  parseHttpUrl,
+  UnsafeUrlError,
+} from "./safe-url";
 
 const MAX_HABITS_BYTES = 512 * 1024;
 const MAX_REDIRECTS = 3;
@@ -8,15 +13,22 @@ export interface FetchHabitsOptions {
   fetchImpl?: typeof fetch;
   /** When true, reject private, local, and link-local destinations. Default true. */
   requirePublicHost?: boolean;
+  /** When true, allow localhost JSON file URLs for local testing. */
+  allowLocalhost?: boolean;
 }
 
 export async function fetchHabitsJson(url: string, options: FetchHabitsOptions = {}): Promise<unknown> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const requirePublicHost = options.requirePublicHost ?? true;
+  const allowLocalhost = options.allowLocalhost ?? false;
   let current = url;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const parsed = requirePublicHost ? await assertPublicHttpUrl(current) : parseHttpUrl(current);
+    const parsed = requirePublicHost
+      ? allowLocalhost
+        ? await assertPublicOrLocalHttpUrl(current)
+        : await assertPublicHttpUrl(current)
+      : parseHttpUrl(current);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
@@ -33,13 +45,13 @@ export async function fetchHabitsJson(url: string, options: FetchHabitsOptions =
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
-      if (!location) throw new Error("habits.json redirect was missing a Location header");
+      if (!location) throw new Error("JSON file redirect was missing a Location header");
       current = new URL(location, parsed).toString();
       continue;
     }
 
     if (!response.ok) {
-      throw new Error(`Could not fetch habits.json (HTTP ${response.status})`);
+      throw new Error(`Could not fetch JSON file (HTTP ${response.status})`);
     }
 
     const buffer = await readLimited(response, MAX_HABITS_BYTES);
@@ -47,21 +59,21 @@ export async function fetchHabitsJson(url: string, options: FetchHabitsOptions =
     try {
       return JSON.parse(text) as unknown;
     } catch {
-      throw new Error("habits.json URL did not return valid JSON");
+      throw new Error("JSON file URL did not return valid JSON");
     }
   }
 
-  throw new UnsafeUrlError("habits.json URL redirected too many times");
+  throw new UnsafeUrlError("JSON file URL redirected too many times");
 }
 
 async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
   const lengthHeader = response.headers.get("content-length");
   if (lengthHeader && Number(lengthHeader) > maxBytes) {
-    throw new Error("habits.json is larger than the 512 KB limit");
+    throw new Error("JSON file is larger than the 512 KB limit");
   }
   if (!response.body) {
     const fallback = new Uint8Array(await response.arrayBuffer());
-    if (fallback.byteLength > maxBytes) throw new Error("habits.json is larger than the 512 KB limit");
+    if (fallback.byteLength > maxBytes) throw new Error("JSON file is larger than the 512 KB limit");
     return fallback;
   }
 
@@ -74,7 +86,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<Uint8A
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new Error("habits.json is larger than the 512 KB limit");
+      throw new Error("JSON file is larger than the 512 KB limit");
     }
     chunks.push(value);
   }

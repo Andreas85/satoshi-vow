@@ -7,13 +7,14 @@ describe("RFC 8785 canonical JSON", () => {
     const value = {
       type: "start",
       until: "2027-12-19",
-      charity: "tb1qcharity",
+      change_payees: { "open-books": "tb1qcharity" },
+      end_payees: { "open-books": "tb1qcharity" },
       rule: "Run",
       end_sats: 300000,
       change_sats: 200000,
     };
     expect(canonicalize(value)).toBe(
-      '{"change_sats":200000,"charity":"tb1qcharity","end_sats":300000,"rule":"Run","type":"start","until":"2027-12-19"}',
+      '{"change_payees":{"open-books":"tb1qcharity"},"change_sats":200000,"end_payees":{"open-books":"tb1qcharity"},"end_sats":300000,"rule":"Run","type":"start","until":"2027-12-19"}',
     );
   });
 

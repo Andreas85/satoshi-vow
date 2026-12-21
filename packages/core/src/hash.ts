@@ -8,7 +8,7 @@ export function isEntryHash(value: unknown): value is string {
 }
 
 /**
- * Hash one habits.json entry.
+ * Hash one JSON file entry.
  * RFC 8785 canonical JSON → UTF-8 → SHA-256 → URL-safe Base64 without padding.
  */
 export function hashEntry(entry: unknown): string {

@@ -1,7 +1,7 @@
 {
   "name": "@habitproof/cli",
   "version": "1.0.0",
-  "description": "Read-only HabitProof HP1 command-line verifier. Never handles private keys.",
+  "description": "Read-only Satoshi Vow SV1 command-line verifier. Never handles private keys.",
   "type": "module",
   "bin": {
     "habitproof": "./src/main.ts"

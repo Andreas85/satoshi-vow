@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { VerificationResult, VerifiedHabit } from "@habitproof/core";
 
 function explorerTx(network: VerificationResult["network"], txid: string): string {
@@ -16,21 +19,59 @@ function safeHref(url: string): string | null {
   }
 }
 
-export function Results({
-  result,
-  demo,
-}: {
-  result: VerificationResult;
-  demo: boolean;
-}) {
+function formatUtcDate(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toISOString().slice(0, 10);
+}
+
+function habitStartDate(habit: VerifiedHabit): string | null {
+  const start = habit.entries.find((entry) => entry.entry.type === "start");
+  const blockTime = start?.anchor?.blockTime;
+  return typeof blockTime === "number" ? formatUtcDate(blockTime) : null;
+}
+
+function entryText(entry: VerifiedHabit["entries"][number]): string {
+  if (entry.entry.type === "end") return entry.entry.reason;
+  if (entry.entry.type === "complete") return entry.entry.note || "Completed";
+  return entry.entry.rule;
+}
+
+function entryTypeLabel(type: VerifiedHabit["entries"][number]["entry"]["type"]): string {
+  if (type === "start") return "Start";
+  if (type === "change") return "Change";
+  if (type === "complete") return "Complete";
+  return "End";
+}
+
+function entryStartDate(entry: VerifiedHabit["entries"][number]): string | null {
+  const blockTime = entry.anchor?.blockTime;
+  return typeof blockTime === "number" ? formatUtcDate(blockTime) : null;
+}
+
+function congruenceLabel(looseKind: string): string {
+  if (looseKind.includes("missing from file")) return "Commitment missing from file";
+  if (looseKind.includes("penalty")) return "Payment missing or short";
+  return looseKind;
+}
+
+function formatPayees(payees: Record<string, string> | undefined): string {
+  return Object.entries(payees ?? {})
+    .map(([name, address]) => `${name} ${address}`)
+    .join(", ");
+}
+
+function entryPayees(
+  entry: VerifiedHabit["entries"][number]["entry"],
+  kind: "change" | "end",
+): Record<string, string> {
+  if (entry.type !== "start" && entry.type !== "change") return {};
+  return kind === "change" ? entry.change_payees : entry.end_payees;
+}
+
+export function Results({ result }: { result: VerificationResult }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
   return (
     <section className="results" aria-live="polite">
-      {demo ? (
-        <p className="banner">
-          Interactive demo. These habits and transactions are sample data, not a live Bitcoin record.
-        </p>
-      ) : null}
-
       <header className="result-head">
         <div>
           <p className="eyebrow">{result.network}</p>
@@ -45,37 +86,10 @@ export function Results({
           {result.errors.length > 0
             ? "Could not verify"
             : result.looseEnds.length > 0
-              ? "Loose ends found"
-              : "No loose ends"}
+              ? "On-chain mismatch"
+              : "On-chain congruence"}
         </p>
       </header>
-
-      <dl className="meta">
-        <div>
-          <dt>Address</dt>
-          <dd className="mono">{result.address || "—"}</dd>
-        </div>
-        <div>
-          <dt>habits.json</dt>
-          <dd>
-            {result.sourceUrl && safeHref(result.sourceUrl) ? (
-              <a href={safeHref(result.sourceUrl)!} rel="noreferrer" target="_blank">
-                {result.sourceUrl}
-              </a>
-            ) : (
-              "—"
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Transactions scanned</dt>
-          <dd>{result.transactionCount}</dd>
-        </div>
-        <div>
-          <dt>Checked</dt>
-          <dd>{new Date(result.checkedAt).toUTCString()}</dd>
-        </div>
-      </dl>
 
       {result.errors.length > 0 ? (
         <ul className="errors">
@@ -95,15 +109,12 @@ export function Results({
 
       {result.looseEnds.length > 0 ? (
         <section className="flags">
-          <h3>Loose ends</h3>
+          <h3>On-chain mismatches</h3>
           <ul>
             {result.looseEnds.map((loose) => (
               <li key={`${loose.kind}-${loose.txid}-${loose.hash}`}>
-                <strong>{loose.kind}</strong>
+                <strong>{congruenceLabel(loose.kind)}</strong>
                 <p>{loose.detail}</p>
-                <p className="mono">
-                  {loose.action} {loose.hash}
-                </p>
                 <a href={explorerTx(result.network, loose.txid)} rel="noreferrer" target="_blank">
                   View transaction
                 </a>
@@ -121,9 +132,12 @@ export function Results({
               <li key={draft.hash}>
                 <strong>Unanchored draft</strong>
                 <p>
-                  {draft.entry.type === "end" ? draft.entry.reason : draft.entry.rule}
+                  {draft.entry.type === "end"
+                    ? draft.entry.reason
+                    : draft.entry.type === "complete"
+                      ? draft.entry.note || "Completed"
+                      : draft.entry.rule}
                 </p>
-                <p className="mono">{draft.hash}</p>
               </li>
             ))}
           </ul>
@@ -140,6 +154,44 @@ export function Results({
           </ul>
         </section>
       ) : null}
+
+      <button
+        type="button"
+        className="text-button details-toggle"
+        aria-expanded={detailsOpen}
+        onClick={() => setDetailsOpen((open) => !open)}
+      >
+        {detailsOpen ? "Hide record details" : "Show record details"}
+      </button>
+
+      {detailsOpen ? (
+        <dl className="meta">
+          <div>
+            <dt>Address</dt>
+            <dd className="mono">{result.address || "—"}</dd>
+          </div>
+          <div>
+            <dt>JSON file</dt>
+            <dd>
+              {result.sourceUrl && safeHref(result.sourceUrl) ? (
+                <a href={safeHref(result.sourceUrl)!} rel="noreferrer" target="_blank">
+                  {result.sourceUrl}
+                </a>
+              ) : (
+                "—"
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Transactions scanned</dt>
+            <dd>{result.transactionCount}</dd>
+          </div>
+          <div>
+            <dt>Checked</dt>
+            <dd>{new Date(result.checkedAt).toUTCString()}</dd>
+          </div>
+        </dl>
+      ) : null}
     </section>
   );
 }
@@ -151,52 +203,88 @@ function HabitCard({
   habit: VerifiedHabit;
   network: VerificationResult["network"];
 }) {
+  const [changesOpen, setChangesOpen] = useState(false);
+  const status = habit.status;
+  const startDate = habitStartDate(habit);
+
   return (
-    <article className={`habit status-${habit.status.replace(/\s+/g, "-").toLowerCase()}`}>
+    <article className={`habit status-${status.replace(/\s+/g, "-").toLowerCase()}`}>
       <div className="habit-top">
-        <span className="pill">{habit.status}</span>
-        <span className="until">until {habit.until}</span>
+        <span className="pill">{status}</span>
+        <span className="until">
+          {startDate ? `Started ${startDate}` : "Start date pending"}
+          {habit.until ? ` · Ends ${habit.until}` : ""}
+        </span>
       </div>
       <h3>{habit.rule}</h3>
       {habit.reason ? <p className="reason">{habit.reason}</p> : null}
+      {habit.completeNote ? <p className="reason">{habit.completeNote}</p> : null}
+      {habit.proofUrl && safeHref(habit.proofUrl) ? (
+        <p className="reason">
+          <a href={safeHref(habit.proofUrl)!} rel="noreferrer" target="_blank">
+            View proof
+          </a>
+        </p>
+      ) : null}
       <p className="terms">
         Change {habit.changeSats.toLocaleString()} sats · End {habit.endSats.toLocaleString()} sats
       </p>
-      <p className="mono charity">{habit.charity}</p>
+      <p className="terms">Change payees: {formatPayees(habit.changePayees)}</p>
+      <p className="terms">End payees: {formatPayees(habit.endPayees)}</p>
 
-      <ol className="chain">
-        {habit.entries.map((entry) => (
-          <li key={entry.hash}>
-            <span className="mono">{entry.entry.type}</span>
-            <span className="mono hash">{entry.hash}</span>
-            {entry.anchor ? (
-              <a href={explorerTx(network, entry.anchor.txid)} rel="noreferrer" target="_blank">
-                anchored
-              </a>
-            ) : (
-              <span>draft</span>
-            )}
-          </li>
-        ))}
-      </ol>
+      <button
+        type="button"
+        className="text-button details-toggle"
+        aria-expanded={changesOpen}
+        onClick={() => setChangesOpen((open) => !open)}
+      >
+        {changesOpen ? "Hide changes" : "Show changes"}
+      </button>
 
-      {habit.updates.length > 0 ? (
-        <div className="updates">
-          <h4>Proof updates</h4>
-          <ul>
-            {habit.updates.map((update) => (
-              <li key={`${update.entry_hash}-${update.date}-${update.note}`}>
-                <time dateTime={update.date}>{update.date}</time>
-                <span>{update.note}</span>
-                {safeHref(update.proof_url) ? (
-                  <a href={safeHref(update.proof_url)!} rel="noreferrer" target="_blank">
-                    Proof
+      {changesOpen ? (
+        <ol className="chain">
+          {habit.entries.map((entry) => {
+            const started = entryStartDate(entry);
+            return (
+              <li key={entry.hash}>
+                <span className="change-type">{entryTypeLabel(entry.entry.type)}</span>
+                <span>{entryText(entry)}</span>
+                {entry.entry.type === "start" || entry.entry.type === "change" ? (
+                  <span className="until">
+                    {started ? `Started ${started}` : "Start date pending"}
+                    {entry.entry.until ? ` · Ends ${entry.entry.until}` : ""}
+                  </span>
+                ) : started ? (
+                  <span className="until">
+                    {entry.entry.type === "complete" ? "Completed" : "Ended"} {started}
+                  </span>
+                ) : null}
+                {entry.entry.type === "complete" && entry.entry.proof_url && safeHref(entry.entry.proof_url) ? (
+                  <a href={safeHref(entry.entry.proof_url)!} rel="noreferrer" target="_blank">
+                    View proof
                   </a>
                 ) : null}
+                {entry.entry.type === "start" || entry.entry.type === "change" ? (
+                  <span className="terms">
+                    Change {entry.entry.change_sats.toLocaleString()} sats · End{" "}
+                    {entry.entry.end_sats.toLocaleString()} sats
+                    {" · "}
+                    Change payees: {formatPayees(entryPayees(entry.entry, "change"))}
+                    {" · "}
+                    End payees: {formatPayees(entryPayees(entry.entry, "end"))}
+                  </span>
+                ) : null}
+                {entry.anchor ? (
+                  <a href={explorerTx(network, entry.anchor.txid)} rel="noreferrer" target="_blank">
+                    View transaction
+                  </a>
+                ) : (
+                  <span>Not anchored yet</span>
+                )}
               </li>
-            ))}
-          </ul>
-        </div>
+            );
+          })}
+        </ol>
       ) : null}
     </article>
   );

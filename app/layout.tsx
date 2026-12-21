@@ -13,9 +13,9 @@ const sans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "HabitProof Verifier",
+  title: "Satoshi Vow Verifier",
   description:
-    "Read-only HP1 verifier for public habit commitments anchored on Bitcoin. No wallets, no keys, no signing.",
+    "Read-only SV1 verifier for public habit commitments anchored on Bitcoin. No wallets, no keys, no signing.",
   icons: { icon: "/favicon.svg" },
 };
 

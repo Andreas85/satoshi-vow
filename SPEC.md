@@ -1,37 +1,35 @@
-# HabitProof Protocol HP1
+# Satoshi Vow Protocol SV1
 
-HabitProof is a public, append-only record of personal habit commitments. A person publishes a `habits.json` file, anchors each commitment on Bitcoin with a short `OP_RETURN` payload, and anyone can verify the record with only public data.
+Satoshi Vow is a public, append-only record of personal habit commitments. A person publishes a JSON file at a public URL, anchors each commitment on Bitcoin with a short `OP_RETURN` payload, and anyone can verify the record with only public data.
 
-This document is the HP1 specification. The verifier in this repository is strictly read-only. It never handles private keys, signing, or wallet secrets.
+This document is the SV1 specification. The verifier in this repository is strictly read-only. It never handles private keys, signing, or wallet secrets.
 
 ## 1. Protocol tag
 
-Every HP1 document and every HP1 on-chain payload uses the tag `HP1`.
+Every SV1 document and every SV1 on-chain payload uses the tag `SV1`.
 
-## 2. `habits.json`
+## 2. JSON file
 
-A HabitProof record is a JSON object:
+The filename is free. A Satoshi Vow record is a JSON object:
 
 ```json
 {
-  "version": "HP1",
+  "version": "SV1",
   "network": "testnet4",
   "btc": "<bitcoin address>",
   "profile": { "name": "...", "website": "..." },
-  "entries": [],
-  "updates": []
+  "entries": []
 }
 ```
 
 | Field | Rule |
 | --- | --- |
-| `version` | Must be the string `HP1`. |
+| `version` | Must be the string `SV1`. |
 | `network` | `testnet4` or `mainnet`. |
-| `btc` | The Bitcoin address that must appear as a spender of every valid HP1 action. |
+| `btc` | The Bitcoin address that must appear as a spender of every valid SV1 action. |
 | `profile.name` | Display name. |
 | `profile.website` | Public website URL, or an empty string. |
 | `entries` | Ordered list of habit events. |
-| `updates` | Optional off-chain proof notes attached to an entry hash. |
 
 ### 2.1 Entry types
 
@@ -43,7 +41,13 @@ A HabitProof record is a JSON object:
   "rule": "...",
   "change_sats": 200000,
   "end_sats": 300000,
-  "charity": "<charity btc address>",
+  "change_payees": {
+    "against-malaria-foundation": "<btc address>",
+    "opposed-cause": "<btc address>"
+  },
+  "end_payees": {
+    "against-malaria-foundation": "<btc address>"
+  },
   "until": "2027-12-19"
 }
 ```
@@ -57,7 +61,13 @@ A HabitProof record is a JSON object:
   "rule": "...",
   "change_sats": 200000,
   "end_sats": 300000,
-  "charity": "<charity btc address>",
+  "change_payees": {
+    "against-malaria-foundation": "<btc address>",
+    "opposed-cause": "<btc address>"
+  },
+  "end_payees": {
+    "against-malaria-foundation": "<btc address>"
+  },
   "until": "2027-12-19"
 }
 ```
@@ -72,28 +82,28 @@ A HabitProof record is a JSON object:
 }
 ```
 
-Rules:
-
-- `rule` and `reason` are non-empty strings.
-- `change_sats` and `end_sats` are integers greater than or equal to 0.
-- `charity` is a Bitcoin address.
-- `until` is a UTC calendar date, `YYYY-MM-DD`.
-- `prev` is the 43-character HP1 hash of the entry this event continues.
-- A `start` opens a habit. A `change` replaces the active terms of the habit named by `prev`. An `end` closes the habit named by `prev`.
-- `prev` must name a `start` or `change` entry. It must not name an `end`.
-
-### 2.2 Updates
+**Complete**
 
 ```json
 {
-  "entry_hash": "<43-char-hash>",
-  "date": "2026-12-20",
+  "type": "complete",
+  "prev": "<43-char-hash>",
   "note": "...",
   "proof_url": "https://..."
 }
 ```
 
-Updates are not hashed and are not written on chain. A verifier attaches each update to the entry named by `entry_hash`. `proof_url`, when present, must be an `http` or `https` URL.
+Rules:
+
+- `rule` and `reason` are non-empty strings.
+- `change_sats` and `end_sats` are integers greater than or equal to 0.
+- `change_payees` and `end_payees` are objects that map a payee name to a Bitcoin address. Each object must contain at least one payee. Names are non-empty strings. A payee may be a charity, an anti-charity, a friend, or any other recipient.
+- `until` is optional. When present, it is a UTC calendar date, `YYYY-MM-DD`. A habit with `until` is a commitment with a deadline. A habit without `until` stays open until it is completed or ended.
+- `prev` is the 43-character SV1 hash of the entry this event continues.
+- A `start` opens a habit. A `change` replaces the active terms of the habit named by `prev`. An `end` closes the habit named by `prev`. A `complete` marks the habit named by `prev` as done.
+- `prev` must name a `start` or `change` entry. It must not name an `end` or a `complete`.
+- On `complete`, `note` and `proof_url` are optional. Omit an empty field rather than writing an empty string. `proof_url`, when present, must be an `http` or `https` URL.
+- SV1 cannot prove what happened in the real world. A `complete` entry is the person's public claim. `proof_url` is optional supporting evidence, such as a public post.
 
 ## 3. Canonical hashing
 
@@ -106,18 +116,19 @@ Each object in `entries` is hashed on its own.
 
 The result is exactly 43 ASCII characters from the alphabet `A–Z a–z 0–9 - _`.
 
-`updates`, `profile`, and the surrounding `habits.json` object are not part of an entry hash.
+`profile` and the surrounding JSON object are not part of an entry hash.
 
 ## 4. On-chain payloads
 
-HP1 actions are UTF-8 `OP_RETURN` payloads of at most 80 bytes.
+SV1 actions are UTF-8 `OP_RETURN` payloads of at most 80 bytes.
 
 | Payload | Meaning |
 | --- | --- |
-| `HP1:INIT:<url>` | Bind the spending address to a `habits.json` URL. |
-| `HP1:S:<43-char-hash>` | Anchor a `start` entry. |
-| `HP1:C:<43-char-hash>` | Anchor a `change` entry. |
-| `HP1:E:<43-char-hash>` | Anchor an `end` entry. |
+| `SV1:INIT:<url>` | Bind the spending address to a JSON file URL. |
+| `SV1:S:<43-char-hash>` | Anchor a `start` entry. |
+| `SV1:C:<43-char-hash>` | Anchor a `change` entry. |
+| `SV1:E:<43-char-hash>` | Anchor an `end` entry. |
+| `SV1:D:<43-char-hash>` | Anchor a `complete` entry. |
 
 `<url>` is the remainder of the `INIT` payload and must be an absolute `http` or `https` URL. Because the whole payload is at most 80 bytes, the URL is at most 71 bytes.
 
@@ -125,7 +136,7 @@ A payload that is longer than 80 bytes, is not valid UTF-8, or does not match on
 
 ### 4.1 Latest `INIT` wins
 
-When a verifier looks up a Bitcoin address, it collects every valid `HP1:INIT:<url>` transaction spent by that address and uses the latest one. Order is:
+When a verifier looks up a Bitcoin address, it collects every valid `SV1:INIT:<url>` transaction spent by that address and uses the latest one. Order is:
 
 1. Confirmed transactions before unconfirmed transactions.
 2. Confirmed transactions by ascending block height.
@@ -133,28 +144,34 @@ When a verifier looks up a Bitcoin address, it collects every valid `HP1:INIT:<u
 
 ### 4.2 Sender check
 
-An `OP_RETURN` counts as a valid HP1 action only when the claimed address appears in at least one input:
+An `OP_RETURN` counts as a valid SV1 action only when the claimed address appears in at least one input:
 
 ```text
 vin[].prevout.scriptpubkey_address === btc
 ```
 
-A transaction that carries an HP1 payload but does not spend from `btc` is ignored. It does not anchor an entry and it does not create a loose end.
+A transaction that carries an SV1 payload but does not spend from `btc` is ignored. It does not anchor an entry and it does not create an on-chain mismatch.
 
-### 4.3 Charity payment
+### 4.3 Payment
 
-A `change` or `end` is paid only when the same transaction that anchors it pays the previous entry's charity.
+The transaction that anchors a `start` or a `complete` does not need to make a payment.
 
-- For `HP1:C:<hash>`, the previous entry is the entry named by that change's `prev`. The transaction must pay at least that previous entry's `change_sats` to that previous entry's `charity` address.
-- For `HP1:E:<hash>`, the previous entry is the entry named by that end's `prev`. The transaction must pay at least that previous entry's `end_sats` to that previous entry's `charity` address.
+A `change` or an `end` counts only when that same transaction also pays a payee committed by the previous entry. The previous entry is the one named by `prev`.
 
-Payment is the sum of `vout[].value` for outputs whose `scriptpubkey_address` equals the charity address. The anchoring transaction and the payment are one atomic check: a later payment does not repair an underpaid anchor.
+- For `SV1:C:<hash>`, the previous entry is the entry named by that change's `prev`. The transaction must pay at least that previous entry's `change_sats` to one address listed in that previous entry's `change_payees`.
+- For `SV1:E:<hash>`, the previous entry is the entry named by that end's `prev`. The transaction must pay at least that previous entry's `end_sats` to one address listed in that previous entry's `end_payees`.
 
-If the `C` or `E` hash is missing from `habits.json`, the verifier cannot read `prev` from the file. It then looks at the habits that were open immediately before that transaction:
+Payment to one address is the sum of `vout[].value` for outputs whose `scriptpubkey_address` equals that address. The full required amount must reach a single listed payee. Amounts sent to different listed payees are not added together. The anchoring transaction and the payment are one atomic check: a later payment does not repair an underpaid anchor.
 
-- If exactly one habit was open, the payment rule uses that habit's current charity and sats.
-- If several habits were open, the payment is accepted only when it meets at least one of those open commitments. If it meets none of them, the transaction is flagged as unpaid or underpaid.
-- If no open habit can be identified, the missing-file flag still stands and the payment cannot be confirmed.
+The rule text may say which named payee should receive a change or end payment. The verifier checks only that one listed payee received the required amount. A reader can compare the rule, the named payees, and the chain.
+
+### 4.4 File and chain
+
+A valid on-chain `C` or `E` hash that is missing from the JSON file is a mismatch. The published file is incomplete, or an earlier change or end has been removed. The missing entry does not become the habit's current rule. The habit shown to a reader still follows the entries that remain in the file. The person must add the missing entry to the file before that change or end can count as the current commitment.
+
+This also covers a rewritten history. A later change can point `prev` at an earlier start or change and omit an intermediate change from the file. The omitted on-chain hash is still a mismatch.
+
+The missing-file mismatch is enough to show that the published record is wrong. The verifier reports that mismatch and leaves the payment unchecked, because the missing entry's `prev` is unknown.
 
 ## 5. Habit status
 
@@ -162,23 +179,23 @@ A habit is the chain that begins at a `start` and continues through `change` and
 
 | Status | Meaning |
 | --- | --- |
-| `Active` | The tip is an anchored `start`, the `until` date has not passed, and the habit was not ended. |
-| `Changed` | The tip is an anchored `change`, the current `until` date has not passed, and the habit was not ended. |
-| `Ended` | The tip is an anchored `end` whose charity payment met the previous entry's `end_sats`. |
-| `Completed` | The tip is an anchored `start` or `change`, the habit was not ended, and the UTC calendar date is after `until`. No penalty payment is required. |
-| `Unanchored draft` | An entry in `habits.json` has no matching on-chain anchor from `btc`. |
+| `Active` | The tip is an anchored `start` or `change`, the habit was not completed or ended, and `until` is absent or has not passed. |
+| `Deadline passed` | The tip is an anchored `start` or `change`, the habit was not completed or ended, and the UTC calendar date is after `until`. |
+| `Completed` | The tip is an anchored `complete`. No penalty payment is required. |
+| `Ended` | The tip is an anchored `end` whose payment met the previous entry's `end_sats`. |
+| `Unanchored draft` | An entry in the JSON file has no matching on-chain anchor from `btc`. |
 
-`until` is inclusive. A habit whose `until` is today, in UTC, is still active. It becomes `Completed` on the following UTC date.
+`until` is inclusive. A habit whose `until` is today, in UTC, is still active. It becomes `Deadline passed` on the following UTC date. Passing the date does not complete the habit. Completion is a separate `complete` entry.
 
-An anchored `change` or `end` whose charity payment is short does not advance the habit to `Changed` or `Ended`. The attempt is reported as a loose end.
+A habit whose tip is an anchored `change` stays `Active`. The change history can be shown separately. An anchored `change` or `end` whose payment is short does not advance the habit. The attempt is reported as an on-chain mismatch.
 
-## 6. Loose ends
+## 6. On-chain mismatches
 
 | Flag | When |
 | --- | --- |
-| `Loose end (missing from file)` | A valid on-chain `S`, `C`, or `E` hash is not present in `habits.json`. |
-| `Loose end (unpaid or underpaid penalty)` | A valid on-chain `C` or `E` transaction did not pay at least the required sats to the previous entry's charity address. |
-| `Unanchored draft` | An entry in `habits.json` has no matching valid on-chain anchor. |
+| `Commitment missing from file` | A valid on-chain `S`, `C`, `E`, or `D` hash is not present in the JSON file. |
+| `Payment missing or short` | A valid on-chain `C` or `E` whose matching entry is in the JSON file did not pay at least the required sats to one of the previous entry's listed payees. |
+| `Unanchored draft` | An entry in the JSON file has no matching valid on-chain anchor. |
 
 A deleted rule is the missing-from-file case: the chain still shows the hash after the file no longer contains it.
 
@@ -186,9 +203,9 @@ A deleted rule is the missing-from-file case: the chain still shows the hash aft
 
 A verifier accepts any of:
 
-- A `habits.json` URL.
-- A Bitcoin address, resolved through the latest valid `HP1:INIT:<url>`.
-- An already loaded `habits.json` object and, optionally, an already loaded transaction list.
+- A JSON file URL.
+- A Bitcoin address, resolved through the latest valid `SV1:INIT:<url>`.
+- An already loaded JSON object and, optionally, an already loaded transaction list.
 
 Network defaults follow the file. Address lookup defaults to `mainnet` unless the caller selects `testnet4`. Chain data comes from an Esplora-compatible API:
 
@@ -196,6 +213,6 @@ Network defaults follow the file. Address lookup defaults to `mainnet` unless th
 - `testnet4`: `https://mempool.space/testnet4/api`
 - Any custom Esplora base URL
 
-## 8. What HP1 does not do
+## 8. What SV1 does not do
 
-HP1 does not custody funds, sign transactions, or prove that a habit was kept except through the public `updates` a person chooses to attach. The chain proves that `btc` published a hash, and that a change or end paid the charity amount committed by the previous entry.
+SV1 does not custody funds, sign transactions, or prove that a habit was kept in the real world. A `complete` entry and optional `proof_url` are the person's own claims. The chain proves that `btc` published a hash, and that a change or end paid the amount committed by the previous entry to one of that entry's listed payees.
