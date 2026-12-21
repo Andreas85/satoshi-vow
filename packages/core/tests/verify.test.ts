@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hashEntry } from "../src/hash";
 import { verifyHabits } from "../src/verify";
 import type { HabitsFile, StartEntry, ChangeEntry, EndEntry } from "../src/types";
-import { ADDRESS, CHARITY, OTHER, tx } from "./helpers";
+import { ADDRESS, ANTI_CHARITY, CHARITY, OTHER, tx } from "./helpers";
 
 const NOW = new Date("2026-12-19T12:00:00Z");
 
@@ -12,44 +12,35 @@ function startEntry(rule: string, until = "2027-12-19"): StartEntry {
     rule,
     change_sats: 200000,
     end_sats: 300000,
-    charity: CHARITY,
+    change_payees: { charity: CHARITY },
+    end_payees: { charity: CHARITY },
     until,
   };
 }
 
-function file(entries: HabitsFile["entries"], updates: HabitsFile["updates"] = []): HabitsFile {
+function file(entries: HabitsFile["entries"]): HabitsFile {
   return {
-    version: "HP1",
+    version: "SV1",
     network: "testnet4",
     btc: ADDRESS,
     profile: { name: "Demo", website: "https://example.com" },
     entries,
-    updates,
   };
 }
 
 describe("start / change / end chains", () => {
-  it("verifies an anchored start as Active and attaches updates", async () => {
+  it("verifies an anchored start as Active", async () => {
     const start = startEntry("Run 5 km before breakfast");
     const hash = hashEntry(start);
     const result = await verifyHabits({
-      habitsJson: file([start], [
-        {
-          entry_hash: hash,
-          date: "2026-12-20",
-          note: "Ran the river loop.",
-          proof_url: "https://example.com/proof/1",
-        },
-      ]),
-      transactions: [tx({ txid: "aa".repeat(32), payload: `HP1:S:${hash}`, height: 10 })],
+      habitsJson: file([start]),
+      transactions: [tx({ txid: "aa".repeat(32), payload: `SV1:S:${hash}`, height: 10 })],
       now: NOW,
     });
 
     expect(result.errors).toEqual([]);
     expect(result.habits).toHaveLength(1);
     expect(result.habits[0].status).toBe("Active");
-    expect(result.habits[0].updates).toHaveLength(1);
-    expect(result.habits[0].updates[0].note).toBe("Ran the river loop.");
     expect(result.looseEnds).toEqual([]);
     expect(result.ok).toBe(true);
   });
@@ -63,7 +54,8 @@ describe("start / change / end chains", () => {
       rule: "No alcohol on weekdays",
       change_sats: 150000,
       end_sats: 250000,
-      charity: CHARITY,
+      change_payees: { charity: CHARITY },
+      end_payees: { charity: CHARITY },
       until: "2027-12-19",
     };
     const changeHash = hashEntry(change);
@@ -71,10 +63,10 @@ describe("start / change / end chains", () => {
     const paid = await verifyHabits({
       habitsJson: file([start, change]),
       transactions: [
-        tx({ txid: "11".repeat(32), payload: `HP1:S:${startHash}`, height: 10 }),
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
         tx({
           txid: "22".repeat(32),
-          payload: `HP1:C:${changeHash}`,
+          payload: `SV1:C:${changeHash}`,
           payments: [{ address: CHARITY, value: 200000 }],
           height: 11,
         }),
@@ -82,17 +74,17 @@ describe("start / change / end chains", () => {
       now: NOW,
     });
 
-    expect(paid.habits[0].status).toBe("Changed");
+    expect(paid.habits[0].status).toBe("Active");
     expect(paid.habits[0].rule).toBe("No alcohol on weekdays");
     expect(paid.looseEnds).toEqual([]);
 
     const underpaid = await verifyHabits({
       habitsJson: file([start, change]),
       transactions: [
-        tx({ txid: "11".repeat(32), payload: `HP1:S:${startHash}`, height: 10 }),
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
         tx({
           txid: "22".repeat(32),
-          payload: `HP1:C:${changeHash}`,
+          payload: `SV1:C:${changeHash}`,
           payments: [{ address: CHARITY, value: 199999 }],
           height: 11,
         }),
@@ -116,10 +108,10 @@ describe("start / change / end chains", () => {
     const result = await verifyHabits({
       habitsJson: file([start, end]),
       transactions: [
-        tx({ txid: "11".repeat(32), payload: `HP1:S:${startHash}`, height: 10 }),
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
         tx({
           txid: "33".repeat(32),
-          payload: `HP1:E:${endHash}`,
+          payload: `SV1:E:${endHash}`,
           payments: [
             { address: CHARITY, value: 100000 },
             { address: CHARITY, value: 200000 },
@@ -134,10 +126,104 @@ describe("start / change / end chains", () => {
     expect(result.habits[0].reason).toBe("Moving the practice offline.");
     expect(result.ok).toBe(true);
   });
+
+  it("accepts a change paid to any listed change payee", async () => {
+    const start: StartEntry = {
+      ...startEntry("No alcohol"),
+      change_payees: { charity: CHARITY, "anti-charity": ANTI_CHARITY },
+    };
+    const startHash = hashEntry(start);
+    const change: ChangeEntry = {
+      type: "change",
+      prev: startHash,
+      rule: "No alcohol on weekdays",
+      change_sats: 150000,
+      end_sats: 250000,
+      change_payees: { charity: CHARITY },
+      end_payees: { charity: CHARITY },
+    };
+    const changeHash = hashEntry(change);
+
+    const paid = await verifyHabits({
+      habitsJson: file([start, change]),
+      transactions: [
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
+        tx({
+          txid: "22".repeat(32),
+          payload: `SV1:C:${changeHash}`,
+          payments: [{ address: ANTI_CHARITY, value: 200000 }],
+          height: 11,
+        }),
+      ],
+      now: NOW,
+    });
+
+    expect(paid.habits[0].status).toBe("Active");
+    expect(paid.looseEnds).toEqual([]);
+  });
+
+  it("rejects a change whose payment is split across listed payees", async () => {
+    const start: StartEntry = {
+      ...startEntry("No alcohol"),
+      change_payees: { charity: CHARITY, "anti-charity": ANTI_CHARITY },
+    };
+    const startHash = hashEntry(start);
+    const change: ChangeEntry = {
+      type: "change",
+      prev: startHash,
+      rule: "No alcohol on weekdays",
+      change_sats: 150000,
+      end_sats: 250000,
+      change_payees: { charity: CHARITY },
+      end_payees: { charity: CHARITY },
+    };
+    const changeHash = hashEntry(change);
+
+    const split = await verifyHabits({
+      habitsJson: file([start, change]),
+      transactions: [
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
+        tx({
+          txid: "22".repeat(32),
+          payload: `SV1:C:${changeHash}`,
+          payments: [
+            { address: CHARITY, value: 100000 },
+            { address: ANTI_CHARITY, value: 100000 },
+          ],
+          height: 11,
+        }),
+      ],
+      now: NOW,
+    });
+
+    expect(split.habits[0].status).toBe("Active");
+    expect(split.looseEnds.map((item) => item.kind)).toContain(
+      "Loose end (unpaid or underpaid penalty)",
+    );
+  });
+
+  it("rejects a start that still uses a single charity address", async () => {
+    const result = await verifyHabits({
+      habitsJson: file([
+        {
+          type: "start",
+          rule: "Old charity field",
+          change_sats: 200000,
+          end_sats: 300000,
+          charity: CHARITY,
+        } as unknown as StartEntry,
+      ]),
+      transactions: [],
+      now: NOW,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((error) => error.includes("charity") || error.includes("payee"))).toBe(true);
+  });
 });
 
 describe("sender spoofing", () => {
-  it("ignores HP1 payloads from transactions that do not spend btc", async () => {
+  it("ignores SV1 payloads from transactions that do not spend btc", async () => {
     const start = startEntry("Meditate");
     const hash = hashEntry(start);
     const result = await verifyHabits({
@@ -146,7 +232,7 @@ describe("sender spoofing", () => {
         tx({
           txid: "44".repeat(32),
           sender: OTHER,
-          payload: `HP1:S:${hash}`,
+          payload: `SV1:S:${hash}`,
           height: 10,
         }),
       ],
@@ -160,16 +246,16 @@ describe("sender spoofing", () => {
   });
 });
 
-describe("until completion", () => {
-  it("marks an anchored start Completed after its until date in UTC", async () => {
+describe("until and completion", () => {
+  it("marks an anchored start Deadline passed after its until date in UTC", async () => {
     const start = startEntry("Daily pages", "2026-12-18");
     const hash = hashEntry(start);
     const result = await verifyHabits({
       habitsJson: file([start]),
-      transactions: [tx({ txid: "55".repeat(32), payload: `HP1:S:${hash}`, height: 10 })],
+      transactions: [tx({ txid: "55".repeat(32), payload: `SV1:S:${hash}`, height: 10 })],
       now: NOW,
     });
-    expect(result.habits[0].status).toBe("Completed");
+    expect(result.habits[0].status).toBe("Deadline passed");
   });
 
   it("keeps a habit Active on the until date itself", async () => {
@@ -177,10 +263,33 @@ describe("until completion", () => {
     const hash = hashEntry(start);
     const result = await verifyHabits({
       habitsJson: file([start]),
-      transactions: [tx({ txid: "55".repeat(32), payload: `HP1:S:${hash}`, height: 10 })],
+      transactions: [tx({ txid: "55".repeat(32), payload: `SV1:S:${hash}`, height: 10 })],
       now: NOW,
     });
     expect(result.habits[0].status).toBe("Active");
+  });
+
+  it("marks an anchored complete as Completed and keeps the optional proof", async () => {
+    const start = startEntry("Take the exam", "2026-12-18");
+    const startHash = hashEntry(start);
+    const complete = {
+      type: "complete" as const,
+      prev: startHash,
+      note: "Passed the exam.",
+      proof_url: "https://example.com/result",
+    };
+    const completeHash = hashEntry(complete);
+    const result = await verifyHabits({
+      habitsJson: file([start, complete]),
+      transactions: [
+        tx({ txid: "55".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
+        tx({ txid: "66".repeat(32), payload: `SV1:D:${completeHash}`, height: 11 }),
+      ],
+      now: NOW,
+    });
+    expect(result.habits[0].status).toBe("Completed");
+    expect(result.habits[0].completeNote).toBe("Passed the exam.");
+    expect(result.habits[0].proofUrl).toBe("https://example.com/result");
   });
 });
 
@@ -197,21 +306,21 @@ describe("INIT URL resolution", () => {
       transactions: [
         tx({
           txid: "01".repeat(32),
-          payload: "HP1:INIT:https://example.com/old.json",
+          payload: "SV1:INIT:https://example.com/old.json",
           height: 5,
         }),
         tx({
           txid: "02".repeat(32),
           sender: OTHER,
-          payload: "HP1:INIT:https://evil.example/habits.json",
+          payload: "SV1:INIT:https://evil.example/commitments.json",
           height: 9,
         }),
         tx({
           txid: "03".repeat(32),
-          payload: "HP1:INIT:https://example.com/habits.json",
+          payload: "SV1:INIT:https://example.com/commitments.json",
           height: 8,
         }),
-        tx({ txid: "04".repeat(32), payload: `HP1:S:${hash}`, height: 10 }),
+        tx({ txid: "04".repeat(32), payload: `SV1:S:${hash}`, height: 10 }),
       ],
       fetchImpl: async (input) => {
         fetched.push(String(input));
@@ -223,23 +332,23 @@ describe("INIT URL resolution", () => {
       now: NOW,
     });
 
-    expect(fetched).toEqual(["https://example.com/habits.json"]);
-    expect(result.init?.url).toBe("https://example.com/habits.json");
+    expect(fetched).toEqual(["https://example.com/commitments.json"]);
+    expect(result.init?.url).toBe("https://example.com/commitments.json");
     expect(result.habits[0].status).toBe("Active");
-    expect(result.sourceUrl).toBe("https://example.com/habits.json");
+    expect(result.sourceUrl).toBe("https://example.com/commitments.json");
   });
 });
 
 describe("loose ends", () => {
-  it("flags an on-chain hash that is missing from habits.json", async () => {
+  it("flags an on-chain hash that is missing from the JSON file", async () => {
     const start = startEntry("Keep the published rule");
     const hash = hashEntry(start);
     const deleted = hashEntry(startEntry("Deleted rule"));
     const result = await verifyHabits({
       habitsJson: file([start]),
       transactions: [
-        tx({ txid: "11".repeat(32), payload: `HP1:S:${hash}`, height: 10 }),
-        tx({ txid: "66".repeat(32), payload: `HP1:S:${deleted}`, height: 11 }),
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${hash}`, height: 10 }),
+        tx({ txid: "66".repeat(32), payload: `SV1:S:${deleted}`, height: 11 }),
       ],
       now: NOW,
     });
@@ -254,7 +363,7 @@ describe("loose ends", () => {
     );
   });
 
-  it("flags a deleted change that also underpaid the previous charity", async () => {
+  it("flags a deleted change as missing from the file without guessing its payment", async () => {
     const start = startEntry("Read 20 pages");
     const startHash = hashEntry(start);
     const change: ChangeEntry = {
@@ -263,7 +372,8 @@ describe("loose ends", () => {
       rule: "Read 5 pages",
       change_sats: 200000,
       end_sats: 300000,
-      charity: CHARITY,
+      change_payees: { charity: CHARITY },
+      end_payees: { charity: CHARITY },
       until: "2027-12-19",
     };
     const changeHash = hashEntry(change);
@@ -271,10 +381,10 @@ describe("loose ends", () => {
     const result = await verifyHabits({
       habitsJson: file([start]),
       transactions: [
-        tx({ txid: "11".repeat(32), payload: `HP1:S:${startHash}`, height: 10 }),
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
         tx({
           txid: "77".repeat(32),
-          payload: `HP1:C:${changeHash}`,
+          payload: `SV1:C:${changeHash}`,
           payments: [{ address: CHARITY, value: 1000 }],
           height: 12,
         }),
@@ -283,13 +393,12 @@ describe("loose ends", () => {
     });
 
     const kinds = result.looseEnds.map((item) => item.kind);
-    expect(kinds).toContain("Loose end (missing from file)");
-    expect(kinds).toContain("Loose end (unpaid or underpaid penalty)");
+    expect(kinds).toEqual(["Loose end (missing from file)"]);
     expect(result.habits[0].status).toBe("Active");
     expect(result.habits[0].rule).toBe("Read 20 pages");
   });
 
-  it("flags an underpaid deleted change even when several habits are open", async () => {
+  it("flags a deleted change as missing from the file when several habits are open", async () => {
     const first = startEntry("Walk");
     const second = startEntry("Read 20 pages");
     const firstHash = hashEntry(first);
@@ -300,7 +409,8 @@ describe("loose ends", () => {
       rule: "Read 5 pages",
       change_sats: 200000,
       end_sats: 300000,
-      charity: CHARITY,
+      change_payees: { charity: CHARITY },
+      end_payees: { charity: CHARITY },
       until: "2027-12-19",
     };
     const deletedHash = hashEntry(deletedChange);
@@ -308,11 +418,11 @@ describe("loose ends", () => {
     const result = await verifyHabits({
       habitsJson: file([first, second]),
       transactions: [
-        tx({ txid: "11".repeat(32), payload: `HP1:S:${firstHash}`, height: 10 }),
-        tx({ txid: "12".repeat(32), payload: `HP1:S:${secondHash}`, height: 11 }),
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${firstHash}`, height: 10 }),
+        tx({ txid: "12".repeat(32), payload: `SV1:S:${secondHash}`, height: 11 }),
         tx({
           txid: "77".repeat(32),
-          payload: `HP1:C:${deletedHash}`,
+          payload: `SV1:C:${deletedHash}`,
           payments: [{ address: CHARITY, value: 25000 }],
           height: 12,
         }),
@@ -320,10 +430,8 @@ describe("loose ends", () => {
       now: NOW,
     });
 
-    const unpaid = result.looseEnds.find((item) => item.kind === "Loose end (unpaid or underpaid penalty)");
-    expect(result.looseEnds.some((item) => item.kind === "Loose end (missing from file)")).toBe(true);
-    expect(unpaid?.paidSats).toBe(25000);
-    expect(unpaid?.requiredSats).toBe(200000);
+    expect(result.looseEnds.map((item) => item.kind)).toEqual(["Loose end (missing from file)"]);
+    expect(result.looseEnds[0]?.hash).toBe(deletedHash);
   });
 
   it("shows a file entry with no matching anchor as an unanchored draft", async () => {

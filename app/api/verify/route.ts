@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { verifyHabits } from "@habitproof/core";
 import {
   allowRequest,
+  allowLocalJsonUrls,
+  assertOptionalJsonUrl,
   assertOptionalPublicUrl,
   clientKey,
   readNetwork,
   readOptionalString,
 } from "@/lib/request-guard";
-import { demoHabits, demoTransactions } from "@/lib/demo";
 
 export const runtime = "nodejs";
 
@@ -30,26 +31,16 @@ export async function POST(request: Request) {
   const input = body as Record<string, unknown>;
 
   try {
-    if (input.demo === true) {
-      const result = await verifyHabits({
-        habitsJson: demoHabits,
-        transactions: demoTransactions,
-        url: "https://example.com/habitproof/lina/habits.json",
-        network: "testnet4",
-      });
-      return NextResponse.json({ demo: true, result });
-    }
-
     const url = readOptionalString(input.url, 500);
     const address = readOptionalString(input.address, 120);
     const customEsploraUrl = readOptionalString(input.customEsploraUrl, 300);
     const network = readNetwork(input.network);
 
     if (!url && !address) {
-      return NextResponse.json({ error: "Provide a habits.json URL or a Bitcoin address." }, { status: 400 });
+      return NextResponse.json({ error: "Provide a JSON file URL or a Bitcoin address." }, { status: 400 });
     }
 
-    await assertOptionalPublicUrl(url, "habits.json URL");
+    await assertOptionalJsonUrl(url, "JSON file URL");
     await assertOptionalPublicUrl(customEsploraUrl, "Esplora URL");
 
     const result = await verifyHabits({
@@ -57,9 +48,10 @@ export async function POST(request: Request) {
       address,
       network,
       customEsploraUrl,
+      allowLocalhost: allowLocalJsonUrls(),
     });
 
-    return NextResponse.json({ demo: false, result });
+    return NextResponse.json({ result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Verification failed";
     return NextResponse.json({ error: message }, { status: 400 });

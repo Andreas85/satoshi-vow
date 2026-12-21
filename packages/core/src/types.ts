@@ -2,9 +2,9 @@ export type Network = "mainnet" | "testnet4";
 
 export type HabitStatus =
   | "Active"
-  | "Changed"
   | "Ended"
   | "Completed"
+  | "Deadline passed"
   | "Unanchored draft";
 
 export type LooseEndKind =
@@ -16,13 +16,16 @@ export interface Profile {
   website: string;
 }
 
+export type Payees = Record<string, string>;
+
 export interface StartEntry {
   type: "start";
   rule: string;
   change_sats: number;
   end_sats: number;
-  charity: string;
-  until: string;
+  change_payees: Payees;
+  end_payees: Payees;
+  until?: string;
 }
 
 export interface ChangeEntry {
@@ -31,8 +34,9 @@ export interface ChangeEntry {
   rule: string;
   change_sats: number;
   end_sats: number;
-  charity: string;
-  until: string;
+  change_payees: Payees;
+  end_payees: Payees;
+  until?: string;
 }
 
 export interface EndEntry {
@@ -41,22 +45,21 @@ export interface EndEntry {
   reason: string;
 }
 
-export type HabitEntry = StartEntry | ChangeEntry | EndEntry;
-
-export interface HabitUpdate {
-  entry_hash: string;
-  date: string;
-  note: string;
-  proof_url: string;
+export interface CompleteEntry {
+  type: "complete";
+  prev: string;
+  note?: string;
+  proof_url?: string;
 }
 
+export type HabitEntry = StartEntry | ChangeEntry | EndEntry | CompleteEntry;
+
 export interface HabitsFile {
-  version: "HP1";
+  version: "SV1";
   network: Network;
   btc: string;
   profile: Profile;
   entries: HabitEntry[];
-  updates: HabitUpdate[];
 }
 
 export interface ChainPrevout {
@@ -103,25 +106,19 @@ export interface PaymentCheck {
   ok: boolean;
   requiredSats: number | null;
   paidSats: number | null;
-  charity: string | null;
+  payee: string | null;
+  payees: Payees | null;
   previousHash: string | null;
 }
 
 export interface AnchoredAction {
-  kind: "S" | "C" | "E";
+  kind: "S" | "C" | "E" | "D";
   hash: string;
   txid: string;
   confirmed: boolean;
   blockHeight: number | null;
   blockTime: number | null;
   payload: string;
-}
-
-export interface VerifiedUpdate {
-  entry_hash: string;
-  date: string;
-  note: string;
-  proof_url: string;
 }
 
 export interface VerifiedEntry {
@@ -132,31 +129,32 @@ export interface VerifiedEntry {
   anchor: AnchoredAction | null;
   payment: PaymentCheck | null;
   status: HabitStatus | "Recorded";
-  updates: VerifiedUpdate[];
 }
 
 export interface VerifiedHabit {
   id: string;
   status: HabitStatus;
   rule: string;
-  charity: string;
+  changePayees: Payees;
+  endPayees: Payees;
   changeSats: number;
   endSats: number;
-  until: string;
+  until: string | null;
   reason: string | null;
+  proofUrl: string | null;
+  completeNote: string | null;
   entries: VerifiedEntry[];
-  updates: VerifiedUpdate[];
 }
 
 export interface LooseEnd {
   kind: LooseEndKind;
   hash: string;
-  action: "S" | "C" | "E";
+  action: "S" | "C" | "E" | "D";
   txid: string;
   detail: string;
   requiredSats: number | null;
   paidSats: number | null;
-  charity: string | null;
+  payee: string | null;
 }
 
 export interface InitRecord {
@@ -168,7 +166,7 @@ export interface InitRecord {
 
 export interface VerificationResult {
   ok: boolean;
-  protocol: "HP1";
+  protocol: "SV1";
   network: Network;
   address: string;
   sourceUrl: string | null;
@@ -177,7 +175,6 @@ export interface VerificationResult {
   habits: VerifiedHabit[];
   looseEnds: LooseEnd[];
   unanchoredDrafts: VerifiedEntry[];
-  orphanUpdates: VerifiedUpdate[];
   ignoredPayloads: Array<{ txid: string; reason: string; payload?: string }>;
   warnings: string[];
   errors: string[];
@@ -194,5 +191,6 @@ export interface VerifyOptions {
   transactions?: ChainTransaction[];
   chainProvider?: ChainProvider;
   fetchImpl?: typeof fetch;
+  allowLocalhost?: boolean;
   now?: Date;
 }

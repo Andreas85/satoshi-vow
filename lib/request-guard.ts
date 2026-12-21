@@ -1,4 +1,4 @@
-import { assertPublicHttpUrl } from "@habitproof/core";
+import { assertPublicHttpUrl, assertPublicOrLocalHttpUrl } from "@habitproof/core";
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 40;
@@ -22,10 +22,26 @@ export function allowRequest(key: string): boolean {
   return true;
 }
 
+export function allowLocalJsonUrls(): boolean {
+  if (process.env.HABITPROOF_ALLOW_LOCALHOST === "1") return true;
+  return process.env.NODE_ENV !== "production";
+}
+
 export async function assertOptionalPublicUrl(value: string | undefined, label: string): Promise<void> {
   if (!value) return;
   try {
     await assertPublicHttpUrl(value);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "URL is not allowed";
+    throw new Error(`${label}: ${message}`);
+  }
+}
+
+export async function assertOptionalJsonUrl(value: string | undefined, label: string): Promise<void> {
+  if (!value) return;
+  try {
+    if (allowLocalJsonUrls()) await assertPublicOrLocalHttpUrl(value);
+    else await assertPublicHttpUrl(value);
   } catch (error) {
     const message = error instanceof Error ? error.message : "URL is not allowed";
     throw new Error(`${label}: ${message}`);

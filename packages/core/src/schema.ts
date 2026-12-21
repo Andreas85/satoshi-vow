@@ -2,11 +2,12 @@ import { isEntryHash } from "./hash";
 import { isHttpUrl } from "./payload";
 import type {
   ChangeEntry,
+  CompleteEntry,
   EndEntry,
   HabitEntry,
-  HabitUpdate,
   HabitsFile,
   Network,
+  Payees,
   Profile,
   StartEntry,
 } from "./types";
@@ -26,27 +27,25 @@ export class HabitsSchemaError extends Error {
 export function parseHabitsFile(input: unknown): HabitsFile {
   const issues: string[] = [];
   if (!isRecord(input)) {
-    throw new HabitsSchemaError(["habits.json must be a JSON object"]);
+    throw new HabitsSchemaError(["JSON file must be a JSON object"]);
   }
 
-  if (input.version !== "HP1") issues.push('version must be "HP1"');
+  if (input.version !== "SV1") issues.push('version must be "SV1"');
   const network = parseNetwork(input.network, issues);
   const btc = parseNonEmptyString(input.btc, "btc", issues);
   const profile = parseProfile(input.profile, issues);
   const entries = parseEntries(input.entries, issues);
-  const updates = parseUpdates(input.updates, issues);
 
-  if (issues.length > 0 || !network || !btc || !profile || !entries || !updates) {
-    throw new HabitsSchemaError(issues.length > 0 ? issues : ["habits.json is invalid"]);
+  if (issues.length > 0 || !network || !btc || !profile || !entries) {
+    throw new HabitsSchemaError(issues.length > 0 ? issues : ["JSON file is invalid"]);
   }
 
   return {
-    version: "HP1",
+    version: "SV1",
     network,
     btc,
     profile,
     entries,
-    updates,
   };
 }
 
@@ -115,29 +114,37 @@ function parseEntry(value: unknown, index: number, issues: string[]): HabitEntry
   if (value.type === "start") return parseStart(value, index, issues);
   if (value.type === "change") return parseChange(value, index, issues);
   if (value.type === "end") return parseEnd(value, index, issues);
-  issues.push(`entries[${index}].type must be start, change, or end`);
+  if (value.type === "complete") return parseComplete(value, index, issues);
+  issues.push(`entries[${index}].type must be start, change, end, or complete`);
   return null;
 }
 
 function parseStart(value: Record<string, unknown>, index: number, issues: string[]): StartEntry | null {
   const before = issues.length;
-  rejectUnknown(value, ["type", "rule", "change_sats", "end_sats", "charity", "until"], `entries[${index}]`, issues);
+  rejectUnknown(
+    value,
+    ["type", "rule", "change_sats", "end_sats", "change_payees", "end_payees", "until"],
+    `entries[${index}]`,
+    issues,
+  );
   const rule = parseNonEmptyString(value.rule, `entries[${index}].rule`, issues);
   const changeSats = parseSats(value.change_sats, `entries[${index}].change_sats`, issues);
   const endSats = parseSats(value.end_sats, `entries[${index}].end_sats`, issues);
-  const charity = parseNonEmptyString(value.charity, `entries[${index}].charity`, issues);
-  const until = parseDate(value.until, `entries[${index}].until`, issues);
-  if (issues.length > before || !rule || changeSats === null || endSats === null || !charity || !until) {
+  const payees = parsePayeeFields(value, index, issues);
+  const until = parseOptionalDate(value.until, `entries[${index}].until`, issues);
+  if (issues.length > before || !rule || changeSats === null || endSats === null || !payees) {
     return null;
   }
-  return { type: "start", rule, change_sats: changeSats, end_sats: endSats, charity, until };
+  const entry: StartEntry = { type: "start", rule, change_sats: changeSats, end_sats: endSats, ...payees };
+  if (until) entry.until = until;
+  return entry;
 }
 
 function parseChange(value: Record<string, unknown>, index: number, issues: string[]): ChangeEntry | null {
   const before = issues.length;
   rejectUnknown(
     value,
-    ["type", "prev", "rule", "change_sats", "end_sats", "charity", "until"],
+    ["type", "prev", "rule", "change_sats", "end_sats", "change_payees", "end_payees", "until"],
     `entries[${index}]`,
     issues,
   );
@@ -145,28 +152,62 @@ function parseChange(value: Record<string, unknown>, index: number, issues: stri
   const rule = parseNonEmptyString(value.rule, `entries[${index}].rule`, issues);
   const changeSats = parseSats(value.change_sats, `entries[${index}].change_sats`, issues);
   const endSats = parseSats(value.end_sats, `entries[${index}].end_sats`, issues);
-  const charity = parseNonEmptyString(value.charity, `entries[${index}].charity`, issues);
-  const until = parseDate(value.until, `entries[${index}].until`, issues);
+  const payees = parsePayeeFields(value, index, issues);
+  const until = parseOptionalDate(value.until, `entries[${index}].until`, issues);
   if (
     issues.length > before ||
     !prev ||
     !rule ||
     changeSats === null ||
     endSats === null ||
-    !charity ||
-    !until
+    !payees
   ) {
     return null;
   }
-  return {
+  const entry: ChangeEntry = {
     type: "change",
     prev,
     rule,
     change_sats: changeSats,
     end_sats: endSats,
-    charity,
-    until,
+    ...payees,
   };
+  if (until) entry.until = until;
+  return entry;
+}
+
+function parsePayeeFields(
+  value: Record<string, unknown>,
+  index: number,
+  issues: string[],
+): Pick<StartEntry, "change_payees" | "end_payees"> | null {
+  const changePayees = parsePayees(value.change_payees, `entries[${index}].change_payees`, issues);
+  const endPayees = parsePayees(value.end_payees, `entries[${index}].end_payees`, issues);
+  if (!changePayees || !endPayees) return null;
+  return { change_payees: changePayees, end_payees: endPayees };
+}
+
+function parsePayees(value: unknown, label: string, issues: string[]): Payees | null {
+  if (!isRecord(value)) {
+    issues.push(`${label} must be an object of payee names to Bitcoin addresses`);
+    return null;
+  }
+  const names = Object.keys(value);
+  if (names.length === 0) {
+    issues.push(`${label} must name at least one payee`);
+    return null;
+  }
+  const payees: Payees = {};
+  for (const rawName of names) {
+    const name = rawName.trim();
+    if (!name) {
+      issues.push(`${label} has an empty payee name`);
+      continue;
+    }
+    const address = parseNonEmptyString(value[rawName], `${label}.${name}`, issues);
+    if (address) payees[name] = address;
+  }
+  return Object.keys(payees).length > 0 ? payees : null;
 }
 
 function parseEnd(value: Record<string, unknown>, index: number, issues: string[]): EndEntry | null {
@@ -178,38 +219,22 @@ function parseEnd(value: Record<string, unknown>, index: number, issues: string[
   return { type: "end", prev, reason };
 }
 
-function parseUpdates(value: unknown, issues: string[]): HabitUpdate[] | null {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) {
-    issues.push("updates must be an array");
-    return null;
-  }
-  const updates: HabitUpdate[] = [];
-  value.forEach((item, index) => {
-    if (!isRecord(item)) {
-      issues.push(`updates[${index}] must be an object`);
-      return;
-    }
-    const before = issues.length;
-    const entryHash = parseHash(item.entry_hash, `updates[${index}].entry_hash`, issues);
-    const date = parseDate(item.date, `updates[${index}].date`, issues);
-    const note = typeof item.note === "string" ? item.note : null;
-    const proofUrl = typeof item.proof_url === "string" ? item.proof_url : null;
-    if (note === null) issues.push(`updates[${index}].note must be a string`);
-    if (proofUrl === null) issues.push(`updates[${index}].proof_url must be a string`);
-    if (proofUrl && !isHttpUrl(proofUrl)) {
-      issues.push(`updates[${index}].proof_url must be an http or https URL`);
-    }
-    if (issues.length === before && entryHash && date && note !== null && proofUrl !== null) {
-      updates.push({ entry_hash: entryHash, date, note, proof_url: proofUrl });
-    }
-  });
-  return updates;
+function parseComplete(value: Record<string, unknown>, index: number, issues: string[]): CompleteEntry | null {
+  const before = issues.length;
+  rejectUnknown(value, ["type", "prev", "note", "proof_url"], `entries[${index}]`, issues);
+  const prev = parseHash(value.prev, `entries[${index}].prev`, issues);
+  const note = parseOptionalNonEmptyString(value.note, `entries[${index}].note`, issues);
+  const proofUrl = parseOptionalUrl(value.proof_url, `entries[${index}].proof_url`, issues);
+  if (issues.length > before || !prev) return null;
+  const entry: CompleteEntry = { type: "complete", prev };
+  if (note) entry.note = note;
+  if (proofUrl) entry.proof_url = proofUrl;
+  return entry;
 }
 
 function parseHash(value: unknown, label: string, issues: string[]): string | null {
   if (isEntryHash(value)) return value;
-  issues.push(`${label} must be a 43-character HP1 hash`);
+  issues.push(`${label} must be a 43-character SV1 hash`);
   return null;
 }
 
@@ -217,6 +242,25 @@ function parseDate(value: unknown, label: string, issues: string[]): string | nu
   if (typeof value === "string" && isUtcDate(value)) return value;
   issues.push(`${label} must be a real UTC date in YYYY-MM-DD form`);
   return null;
+}
+
+function parseOptionalDate(value: unknown, label: string, issues: string[]): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  return parseDate(value, label, issues) ?? undefined;
+}
+
+function parseOptionalNonEmptyString(value: unknown, label: string, issues: string[]): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value === "string" && value.trim().length > 0) return value;
+  issues.push(`${label} must be a non-empty string`);
+  return undefined;
+}
+
+function parseOptionalUrl(value: unknown, label: string, issues: string[]): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value === "string" && isHttpUrl(value)) return value;
+  issues.push(`${label} must be an http or https URL`);
+  return undefined;
 }
 
 function parseSats(value: unknown, label: string, issues: string[]): number | null {

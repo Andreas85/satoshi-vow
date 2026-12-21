@@ -2,7 +2,7 @@
   "name": "habitproof-verifier",
   "version": "1.0.0",
   "private": true,
-  "description": "Open-source, strictly read-only HabitProof HP1 protocol verifier.",
+  "description": "Open-source, strictly read-only Satoshi Vow SV1 protocol verifier.",
   "license": "MIT",
   "workspaces": [
     "packages/*"

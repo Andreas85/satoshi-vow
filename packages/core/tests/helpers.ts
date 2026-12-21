@@ -3,6 +3,7 @@ import type { ChainTransaction } from "../src/types";
 
 export const ADDRESS = "tb1qhabitproofsender000000000000000000000";
 export const CHARITY = "tb1qhabitproofcharity00000000000000000000";
+export const ANTI_CHARITY = "tb1qhabitproofantichar0000000000000000000";
 export const OTHER = "tb1qsomeothersender0000000000000000000000";
 
 export function tx(options: {

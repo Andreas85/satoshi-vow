@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * HabitProof CLI — strictly read-only.
+ * Satoshi Vow CLI — strictly read-only.
  * This program never accepts, stores, or uses private keys, seeds, or wallet secrets.
  */
 
 import { readFile } from "node:fs/promises";
-import { hashEntry, isNetwork, parseHabitsFile, verifyHabits } from "@habitproof/core";
-import type { Network } from "@habitproof/core";
+import { formatPayees, hashEntry, isNetwork, parseHabitsFile, verifyHabits } from "@habitproof/core";
+import type { Network, Payees } from "@habitproof/core";
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -84,6 +84,7 @@ async function verifyCommand(args: string[]): Promise<number> {
     network: flags.network,
     customEsploraUrl: flags.esplora,
     habitsJson,
+    allowLocalhost: true,
   });
 
   if (flags.json) {
@@ -98,10 +99,10 @@ async function verifyCommand(args: string[]): Promise<number> {
 }
 
 function printResult(result: Awaited<ReturnType<typeof verifyHabits>>): void {
-  console.log(`HabitProof HP1 verification`);
+  console.log(`Satoshi Vow SV1 verification`);
   console.log(`Network: ${result.network}`);
   console.log(`Address: ${result.address || "(unknown)"}`);
-  if (result.sourceUrl) console.log(`habits.json: ${result.sourceUrl}`);
+  if (result.sourceUrl) console.log(`JSON file: ${result.sourceUrl}`);
   if (result.profile) console.log(`Profile: ${result.profile.name}`);
   console.log(`Transactions scanned: ${result.transactionCount}`);
   console.log("");
@@ -116,12 +117,14 @@ function printResult(result: Awaited<ReturnType<typeof verifyHabits>>): void {
     console.log("Habits:");
     for (const habit of result.habits) {
       console.log(`- [${habit.status}] ${habit.rule}`);
-      console.log(`  until ${habit.until} · change ${habit.changeSats} sats · end ${habit.endSats} sats`);
-      console.log(`  charity ${habit.charity}`);
+      console.log(
+        `  ${habit.until ? `until ${habit.until} · ` : ""}change ${habit.changeSats} sats · end ${habit.endSats} sats`,
+      );
+      console.log(`  change payees ${formatPayeeMap(habit.changePayees)}`);
+      console.log(`  end payees ${formatPayeeMap(habit.endPayees)}`);
       if (habit.reason) console.log(`  ended: ${habit.reason}`);
-      for (const update of habit.updates) {
-        console.log(`  proof ${update.date}: ${update.note} (${update.proof_url})`);
-      }
+      if (habit.completeNote) console.log(`  completed: ${habit.completeNote}`);
+      if (habit.proofUrl) console.log(`  proof: ${habit.proofUrl}`);
     }
     console.log("");
   }
@@ -199,23 +202,27 @@ function isHabitsDocument(value: unknown): boolean {
 }
 
 function printHelp(): void {
-  console.log(`HabitProof verifier CLI (read-only)
+  console.log(`Satoshi Vow verifier CLI (read-only)
 
 This tool never handles private keys, signing, or wallet secrets.
 
 Usage:
   npm run cli -- hash <file> [--json]
-  npm run cli -- verify --url <habits.json URL> [--network mainnet|testnet4] [--esplora <url>] [--json]
+  npm run cli -- verify --url <JSON file URL> [--network mainnet|testnet4] [--esplora <url>] [--json]
   npm run cli -- verify --address <bitcoin address> [--network mainnet|testnet4] [--esplora <url>] [--json]
-  npm run cli -- verify --file <habits.json> [--network mainnet|testnet4] [--esplora <url>] [--json]
+  npm run cli -- verify --file <JSON file> [--network mainnet|testnet4] [--esplora <url>] [--json]
 
 hash
-  Hash a single entry, an array of entries, or every entry in a habits.json file.
+  Hash a single entry, an array of entries, or every entry in a JSON file.
   Output hashes are 43-character URL-safe Base64 SHA-256 digests of RFC 8785 canonical JSON.
 
 verify
-  Fetch public chain data and report Active, Changed, Ended, Completed, drafts, and loose ends.
+  Fetch public chain data and report Active, Ended, Completed, drafts, and on-chain mismatches.
 `);
+}
+
+function formatPayeeMap(payees: Payees): string {
+  return formatPayees(payees);
 }
 
 main(process.argv.slice(2))

@@ -1,7 +1,7 @@
 import type { ChainTransaction, ChainVout } from "./types";
 
 const OP_RETURN = 0x6a;
-const MAX_HP1_PAYLOAD_BYTES = 80;
+const MAX_SV1_PAYLOAD_BYTES = 80;
 
 export function extractOpReturnPayloads(tx: ChainTransaction): string[] {
   const payloads: string[] = [];
@@ -15,7 +15,7 @@ export function extractOpReturnPayloads(tx: ChainTransaction): string[] {
 export function decodeOutputPayload(output: ChainVout): string | null {
   const bytes = decodeOpReturnBytes(output);
   if (!bytes) return null;
-  if (bytes.length === 0 || bytes.length > MAX_HP1_PAYLOAD_BYTES) return null;
+  if (bytes.length === 0 || bytes.length > MAX_SV1_PAYLOAD_BYTES) return null;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
@@ -113,7 +113,7 @@ function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
-/** Build a standard OP_RETURN script hex for tests and the interactive demo. */
+/** Build a standard OP_RETURN script hex for tests. */
 export function opReturnScriptHex(payload: string): string {
   const data = new TextEncoder().encode(payload);
   if (data.length > 75) {

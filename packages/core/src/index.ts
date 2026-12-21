@@ -9,21 +9,30 @@ export {
 } from "./chain";
 export type { EsploraChainProviderOptions } from "./chain";
 export { extractOpReturnPayloads, decodeOpReturnHex, decodeOutputPayload, opReturnScriptHex } from "./opreturn";
-export { parseHp1Payload, isHttpUrl, payloadByteLength } from "./payload";
+export { parseSv1Payload, isHttpUrl, payloadByteLength } from "./payload";
 export { parseHabitsFile, HabitsSchemaError, isNetwork, isUtcDate, isUntilPast, utcDateString } from "./schema";
+export { changePayees, endPayees, formatPayees, payeeAddresses } from "./payees";
 export { fetchHabitsJson } from "./fetch-habits";
-export { assertPublicHttpUrl, parseHttpUrl, isPublicIp, UnsafeUrlError } from "./safe-url";
+export {
+  assertPublicHttpUrl,
+  assertPublicOrLocalHttpUrl,
+  parseHttpUrl,
+  isPublicIp,
+  isLocalhostHost,
+  UnsafeUrlError,
+} from "./safe-url";
 export { verifyHabits, explorerTxUrl, todayUtc } from "./verify";
 export type {
   Network,
   HabitStatus,
   LooseEndKind,
+  Payees,
   Profile,
   StartEntry,
   ChangeEntry,
   EndEntry,
+  CompleteEntry,
   HabitEntry,
-  HabitUpdate,
   HabitsFile,
   ChainProvider,
   ChainTransaction,
@@ -33,7 +42,6 @@ export type {
   VerificationResult,
   VerifiedHabit,
   VerifiedEntry,
-  VerifiedUpdate,
   LooseEnd,
   InitRecord,
   PaymentCheck,
