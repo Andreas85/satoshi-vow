@@ -1,4 +1,4 @@
-import { assertPublicHttpUrl, assertPublicOrLocalHttpUrl } from "@habitproof/core";
+import { assertPublicHttpUrl, assertPublicOrLocalHttpUrl } from "@satoshi-vow/core";
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 40;
@@ -23,7 +23,7 @@ export function allowRequest(key: string): boolean {
 }
 
 export function allowLocalJsonUrls(): boolean {
-  if (process.env.HABITPROOF_ALLOW_LOCALHOST === "1") return true;
+  if (process.env.SATOSHI_VOW_ALLOW_LOCALHOST === "1") return true;
   return process.env.NODE_ENV !== "production";
 }
 

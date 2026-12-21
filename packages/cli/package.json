@@ -1,13 +1,13 @@
 {
-  "name": "@habitproof/cli",
+  "name": "@satoshi-vow/cli",
   "version": "1.0.0",
   "description": "Read-only Satoshi Vow SV1 command-line verifier. Never handles private keys.",
   "type": "module",
   "bin": {
-    "habitproof": "./src/main.ts"
+    "satoshi-vow": "./src/main.ts"
   },
   "license": "MIT",
   "dependencies": {
-    "@habitproof/core": "1.0.0"
+    "@satoshi-vow/core": "1.0.0"
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import type { Network, VerificationResult } from "@habitproof/core";
+import type { Network, VerificationResult } from "@satoshi-vow/core";
 import { Results } from "./Results";
 
 interface VerifyResponse {

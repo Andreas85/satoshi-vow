@@ -1,5 +1,5 @@
 {
-  "name": "habitproof-verifier",
+  "name": "satoshi-vow-verifier",
   "version": "1.0.0",
   "private": true,
   "description": "Open-source, strictly read-only Satoshi Vow SV1 protocol verifier.",
@@ -11,12 +11,12 @@
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0 --port 3000",
-    "test": "npm run test -w @habitproof/core",
+    "test": "npm run test -w @satoshi-vow/core",
     "cli": "tsx packages/cli/src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@habitproof/core": "1.0.0",
+    "@satoshi-vow/core": "1.0.0",
     "next": "^15.5.9",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

@@ -5,8 +5,8 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { formatPayees, hashEntry, isNetwork, parseHabitsFile, verifyHabits } from "@habitproof/core";
-import type { Network, Payees } from "@habitproof/core";
+import { formatPayees, hashEntry, isNetwork, parseHabitsFile, verifyHabits } from "@satoshi-vow/core";
+import type { Network, Payees } from "@satoshi-vow/core";
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
