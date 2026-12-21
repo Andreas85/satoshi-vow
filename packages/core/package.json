@@ -1,5 +1,5 @@
 {
-  "name": "@habitproof/core",
+  "name": "@satoshi-vow/core",
   "version": "1.0.0",
   "description": "Read-only SV1 Satoshi Vow protocol library: canonical hashing, Esplora chain access, and verification.",
   "type": "module",

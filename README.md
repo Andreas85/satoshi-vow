@@ -55,7 +55,7 @@ Remote JSON files are fetched by the server so the browser does not depend on th
 ## Library
 
 ```ts
-import { hashEntry, verifyHabits, EsploraChainProvider } from "@habitproof/core";
+import { hashEntry, verifyHabits, EsploraChainProvider } from "@satoshi-vow/core";
 
 const hash = hashEntry(entry);
 const result = await verifyHabits({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { VerificationResult, VerifiedHabit } from "@habitproof/core";
+import type { VerificationResult, VerifiedHabit } from "@satoshi-vow/core";
 
 function explorerTx(network: VerificationResult["network"], txid: string): string {
   return network === "testnet4"

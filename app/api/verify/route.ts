@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyHabits } from "@habitproof/core";
+import { verifyHabits } from "@satoshi-vow/core";
 import {
   allowRequest,
   allowLocalJsonUrls,
