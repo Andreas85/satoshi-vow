@@ -4,6 +4,8 @@ Open-source, strictly read-only verifier for Satoshi Vow protocol `SV1`.
 
 This repository never handles private keys, signing, or wallet secrets. It reads a public JSON file and public Bitcoin chain data, then reports whether the published habit record matches the chain.
 
+The live verifier is at [https://satoshi-vow.vercel.app](https://satoshi-vow.vercel.app).
+
 The full protocol is in [SPEC.md](./SPEC.md). The project philosophy is in [PHILOSOPHY.md](./PHILOSOPHY.md).
 
 ## What is here
@@ -44,6 +46,8 @@ npm run cli -- verify --url https://example.com/commitments.json --esplora https
 Exit codes: `0` clean verification, `2` loose ends found, `1` operational or schema error.
 
 ## Web verifier
+
+The hosted app is [https://satoshi-vow.vercel.app](https://satoshi-vow.vercel.app).
 
 - Paste a JSON file URL or a Bitcoin address. The page detects which one it is and keeps a shareable `/?url=...` or `/?address=...` query.
 - An address lookup uses the latest valid `SV1:INIT:<url>` spent by that address.
