@@ -72,6 +72,35 @@ describe("habit titles", () => {
     expect(parsed.entries[0]).not.toHaveProperty("title");
   });
 
+  it("still verifies the untitled live walk entry as Active", async () => {
+    const result = await verifyHabits({
+      habitsJson: {
+        version: "SV1",
+        network: "mainnet",
+        btc: "bc1q3pldw0j094vxwe295tdpm7ty0m04mf36al5kcu",
+        profile: { name: "Andreas Larsson", website: "https://andreas-larsson.se" },
+        entries: [LIVE_WALK_ENTRY],
+      },
+      transactions: [
+        tx({
+          txid: "aa".repeat(32),
+          sender: "bc1q3pldw0j094vxwe295tdpm7ty0m04mf36al5kcu",
+          payload: `SV1:S:${LIVE_WALK_HASH}`,
+          height: 10,
+        }),
+      ],
+      now: NOW,
+    });
+
+    expect(hashEntry(LIVE_WALK_ENTRY)).toBe(LIVE_WALK_HASH);
+    expect(result.errors).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.habits[0]?.id).toBe(LIVE_WALK_HASH);
+    expect(result.habits[0]?.status).toBe("Active");
+    expect(result.habits[0]?.title).toBeNull();
+    expect(result.habits[0]?.until).toBeNull();
+  });
+
   it("includes title in the entry hash", () => {
     const untitled = startEntry("Walk outside for 30 minutes before noon.");
     const titled = startEntry("Walk outside for 30 minutes before noon.", "Daily walk");

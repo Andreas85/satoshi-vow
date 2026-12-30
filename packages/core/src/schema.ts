@@ -74,6 +74,13 @@ export function isUntilPast(until: string, now: Date): boolean {
   return utcDateString(now) > until;
 }
 
+/** UTC calendar days from `now` until `until`. Zero on the until date. Negative after. */
+export function daysUntil(until: string, now: Date): number {
+  const today = Date.parse(`${utcDateString(now)}T00:00:00Z`);
+  const deadline = Date.parse(`${until}T00:00:00Z`);
+  return Math.round((deadline - today) / 86_400_000);
+}
+
 function parseNetwork(value: unknown, issues: string[]): Network | null {
   if (isNetwork(value)) return value;
   issues.push('network must be "testnet4" or "mainnet"');

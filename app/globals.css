@@ -11,7 +11,8 @@
   --green: #3ecf8e;
   --red: #ff6b5b;
   --ok: #3ecf8e;
-  --completed: #8fd4b0;
+  --completed: #3ecf8e;
+  --failed: #ff6b5b;
   --ended: #a7aab2;
   --draft: #ffb454;
   --flag: #ff6b5b;
@@ -415,12 +416,12 @@ h1 {
   background: var(--orange);
 }
 
-.status-deadline-passed.row:before {
-  background: var(--orange2);
-}
-
 .status-completed.row:before {
   background: var(--completed);
+}
+
+.status-failed.row:before {
+  background: var(--failed);
 }
 
 .status-ended.row:before {
@@ -456,16 +457,16 @@ h1 {
   border: 1px dashed rgba(247, 147, 26, 0.6);
 }
 
-.status-deadline-passed .badge {
-  color: var(--orange2);
-  background: rgba(247, 147, 26, 0.1);
-  border-color: rgba(247, 147, 26, 0.35);
-}
-
 .status-completed .badge {
   color: var(--completed);
-  background: rgba(143, 212, 176, 0.1);
-  border-color: rgba(143, 212, 176, 0.35);
+  background: rgba(62, 207, 142, 0.1);
+  border-color: rgba(62, 207, 142, 0.35);
+}
+
+.status-failed .badge {
+  color: var(--failed);
+  background: rgba(255, 107, 91, 0.1);
+  border-color: rgba(255, 107, 91, 0.35);
 }
 
 .status-ended .badge {

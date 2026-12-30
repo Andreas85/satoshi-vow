@@ -85,6 +85,10 @@ function statusClass(status: VerifiedHabit["status"]): string {
   return `status-${status.replace(/\s+/g, "-").toLowerCase()}`;
 }
 
+function daysRemainingLabel(days: number): string {
+  return days === 1 ? "1 day remaining" : `${days} days remaining`;
+}
+
 function draftLabel(entry: VerificationResult["unanchoredDrafts"][number]): string {
   if (entry.entry.type === "end") return entry.entry.reason;
   if (entry.entry.type === "complete") return entry.entry.note || "Completed";
@@ -260,6 +264,9 @@ function HabitRow({
         <span className="when">
           {startDate ? `anchored ${startDate}` : "start date pending"}
           {habit.until ? ` · ends ${habit.until}` : ""}
+          {status === "Active" && habit.daysRemaining !== null
+            ? ` · ${daysRemainingLabel(habit.daysRemaining)}`
+            : ""}
         </span>
       </div>
       <div>
@@ -344,7 +351,12 @@ function HabitRow({
                   </span>
                 ) : started ? (
                   <span className="until">
-                    {entry.entry.type === "complete" ? "Completed" : "Ended"} {started}
+                    {entry.entry.type === "complete"
+                      ? "Completed"
+                      : habit.status === "Failed"
+                        ? "Failed"
+                        : "Ended"}{" "}
+                    {started}
                   </span>
                 ) : null}
                 {entry.entry.type === "complete" && entry.entry.proof_url && safeHref(entry.entry.proof_url) ? (

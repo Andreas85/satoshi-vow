@@ -104,12 +104,12 @@ Rules:
 - A viewer shows the current title. If a habit has none, it falls back to the first sentence of the rule, truncated to about 80 characters.
 - `change_sats` and `end_sats` are integers greater than or equal to 0.
 - `change_payees` and `end_payees` are objects that map a payee name to a Bitcoin address. Each object must contain at least one payee. Names are non-empty strings. A payee may be a charity, an anti-charity, a friend, or any other recipient.
-- `until` is optional. When present, it is a UTC calendar date, `YYYY-MM-DD`. A habit with `until` is a commitment with a deadline. A habit without `until` stays open until it is completed or ended.
+- `until` is optional. When present, it is a UTC calendar date, `YYYY-MM-DD`. A habit with `until` is a commitment with a deadline. After that date, if the person has not anchored an `end`, the habit is `Completed`. Silence means success, and honesty is the person's responsibility. A habit without `until` stays open until it is completed or ended.
 - `prev` is the 43-character SV1 hash of the entry this event continues.
-- A `start` opens a habit. A `change` replaces the active terms of the habit named by `prev`. An `end` closes the habit named by `prev`. A `complete` marks the habit named by `prev` as done.
+- A `start` opens a habit. A `change` replaces the active terms of the habit named by `prev`. An `end` closes the habit named by `prev`. A `complete` is optional and marks the habit named by `prev` as done.
 - `prev` must name a `start` or `change` entry. It must not name an `end` or a `complete`.
 - On `complete`, `note` and `proof_url` are optional. Omit an empty field rather than writing an empty string. `proof_url`, when present, must be an `http` or `https` URL.
-- SV1 cannot prove what happened in the real world. A `complete` entry is the person's public claim. `proof_url` is optional supporting evidence, such as a public post.
+- SV1 cannot prove what happened in the real world. After `until` passes, a missing `end` is treated as success. A `complete` entry is the person's public claim, used to finish early or to attach proof. `proof_url` is optional supporting evidence, such as a public post.
 
 ## 3. Canonical hashing
 
@@ -186,14 +186,18 @@ A habit is the chain that begins at a `start` and continues through `change` and
 | Status | Meaning |
 | --- | --- |
 | `Active` | The tip is an anchored `start` or `change`, the habit was not completed or ended, and `until` is absent or has not passed. |
-| `Deadline passed` | The tip is an anchored `start` or `change`, the habit was not completed or ended, and the UTC calendar date is after `until`. |
-| `Completed` | The tip is an anchored `complete`. No penalty payment is required. |
-| `Ended` | The tip is an anchored `end` whose payment met the previous entry's `end_sats`. |
+| `Completed` | Either the tip is an anchored `complete`, or the tip is an anchored `start` or `change` with `until`, the UTC calendar date is after `until`, and the habit has no anchored `end`. No penalty payment is required. |
+| `Failed` | The tip is an anchored `end` whose payment met the previous entry's `end_sats`, and the habit's current terms include `until`. This applies whether the `end` was anchored before or after the `until` date. |
+| `Ended` | The tip is an anchored `end` whose payment met the previous entry's `end_sats`, and the habit's current terms have no `until`. |
 | `Unanchored draft` | An entry in the JSON file has no matching on-chain anchor from `btc`. |
 
-`until` is inclusive. A habit whose `until` is today, in UTC, is still active. It becomes `Deadline passed` on the following UTC date. Passing the date does not complete the habit. Completion is a separate `complete` entry.
+`until` is inclusive. A habit whose `until` is today, in UTC, is still `Active`. On the following UTC date, if the habit has no anchored `end`, status is `Completed`. Silence means success. Honesty is the person's responsibility: if the commitment was not kept, the person is expected to anchor an `end`.
 
-A habit whose tip is an anchored `change` stays `Active`. The change history can be shown separately. An anchored `change` or `end` whose payment is short does not advance the habit. The attempt is reported as an on-chain mismatch.
+A `complete` is optional. An anchored `complete` marks the habit `Completed` immediately, including before the deadline, so the person can finish early or attach proof. A `complete` still requires no payment.
+
+An anchored `end` after the deadline is a late honest admission. It overrides the assumed success and sets status to `Failed`.
+
+A habit whose tip is an anchored `change` stays `Active` until `until` passes, unless it is completed or ended. The change history can be shown separately. An anchored `change` or `end` whose payment is short does not advance the habit. The attempt is reported as an on-chain mismatch.
 
 ## 6. On-chain mismatches
 
@@ -221,4 +225,4 @@ Network defaults follow the file. Address lookup defaults to `mainnet` unless th
 
 ## 8. What SV1 does not do
 
-SV1 does not custody funds, sign transactions, or prove that a habit was kept in the real world. A `complete` entry and optional `proof_url` are the person's own claims. The chain proves that `btc` published a hash, and that a change or end paid the amount committed by the previous entry to one of that entry's listed payees.
+SV1 does not custody funds, sign transactions, or prove that a habit was kept in the real world. After `until` passes, silence is treated as success, and honesty is the person's responsibility. A `complete` entry and optional `proof_url` are the person's own claims. The chain proves that `btc` published a hash, and that a change or end paid the amount committed by the previous entry to one of that entry's listed payees.

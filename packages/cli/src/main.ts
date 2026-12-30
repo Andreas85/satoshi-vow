@@ -127,8 +127,12 @@ function printResult(result: Awaited<ReturnType<typeof verifyHabits>>): void {
     for (const habit of result.habits) {
       console.log(`- [${habit.status}] ${habitDisplayTitle(habit.title, habit.rule)}`);
       console.log(`  ${habit.rule}`);
+      const remaining =
+        habit.status === "Active" && habit.daysRemaining !== null
+          ? ` · ${habit.daysRemaining} day${habit.daysRemaining === 1 ? "" : "s"} remaining`
+          : "";
       console.log(
-        `  ${habit.until ? `until ${habit.until} · ` : ""}change ${habit.changeSats} sats · end ${habit.endSats} sats`,
+        `  ${habit.until ? `until ${habit.until}${remaining} · ` : ""}change ${habit.changeSats} sats · end ${habit.endSats} sats`,
       );
       console.log(`  change payees ${formatPayeeMap(habit.changePayees)}`);
       console.log(`  end payees ${formatPayeeMap(habit.endPayees)}`);
@@ -233,7 +237,7 @@ hash
   Output hashes are 43-character URL-safe Base64 SHA-256 digests of RFC 8785 canonical JSON.
 
 verify
-  Fetch public chain data and report Active, Ended, Completed, drafts, and on-chain mismatches.
+  Fetch public chain data and report Active, Completed, Failed, Ended, drafts, and on-chain mismatches.
 `);
 }
 
