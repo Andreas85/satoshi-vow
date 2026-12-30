@@ -20,6 +20,7 @@ export type Payees = Record<string, string>;
 
 export interface StartEntry {
   type: "start";
+  title?: string;
   rule: string;
   change_sats: number;
   end_sats: number;
@@ -31,6 +32,7 @@ export interface StartEntry {
 export interface ChangeEntry {
   type: "change";
   prev: string;
+  title?: string;
   rule: string;
   change_sats: number;
   end_sats: number;
@@ -134,6 +136,7 @@ export interface VerifiedEntry {
 export interface VerifiedHabit {
   id: string;
   status: HabitStatus;
+  title: string | null;
   rule: string;
   changePayees: Payees;
   endPayees: Payees;

@@ -12,8 +12,10 @@ export default async function PhilosophyPage() {
     <div className="page philosophy">
       <header className="hero hero-compact">
         <a className="brand-row" href="/">
-          <img className="logo" src="/favicon.svg" alt="" width={36} height={36} />
-          <p className="brand">Satoshi Vow</p>
+          <img className="logo" src="/favicon.svg" alt="" width={30} height={30} />
+          <p className="brand">
+            SATOSHI VOW <small>/ verifier</small>
+          </p>
         </a>
       </header>
       <article className="philosophy-body">

@@ -8,6 +8,8 @@ The live verifier is at [https://satoshi-vow.vercel.app](https://satoshi-vow.ver
 
 The full protocol is in [SPEC.md](./SPEC.md). The project philosophy is in [PHILOSOPHY.md](./PHILOSOPHY.md).
 
+A `start` or `change` entry may include an optional `title`. The title is hashed with the rest of the entry. Viewers show that title, or the first sentence of the rule when a habit has none.
+
 ## What is here
 
 - `SPEC.md` — SV1 specification

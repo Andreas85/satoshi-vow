@@ -323,6 +323,7 @@ function buildHabits(
     }
 
     const startEntry = start.entry as StartEntry;
+    let title = startEntry.title ?? null;
     let rule = startEntry.rule;
     let currentChangePayees = changePayees(startEntry);
     let currentEndPayees = endPayees(startEntry);
@@ -341,6 +342,7 @@ function buildHabits(
       if (!item.anchored) continue;
       if (item.entry.type === "change") {
         if (item.payment && !item.payment.ok) continue;
+        if (item.entry.title !== undefined) title = item.entry.title;
         rule = item.entry.rule;
         currentChangePayees = changePayees(item.entry);
         currentEndPayees = endPayees(item.entry);
@@ -375,6 +377,7 @@ function buildHabits(
     habits.push({
       id: start.hash,
       status,
+      title,
       rule,
       changePayees: currentChangePayees,
       endPayees: currentEndPayees,
