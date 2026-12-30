@@ -6,6 +6,8 @@ Satoshi Vow is a public record of habit commitments, called vows. A person publi
 
 Changing a habit to make it easier, or ending it, costs real sats paid to a named payee, such as a charity. That payment is the stake. Making a habit harder can be cheap or free. A draft in the JSON file is not binding until it is anchored on chain.
 
+A vow with a deadline is completed after that UTC date unless it is ended; silence means success, and honesty is the person's responsibility.
+
 Satoshi Vow is for people who want a commitment device with skin in the game, without a custodian or an app holding their money.
 
 ## Example

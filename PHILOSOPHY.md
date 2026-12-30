@@ -6,7 +6,7 @@ A person publishes a JSON file at a public URL. Each start, change, completion, 
 
 ## What this is for
 
-A habit is a rule you mean to keep. A goal is the same kind of commitment with an end date. Satoshi Vow does not split those into different protocols. The difference is the deadline, and whether you later say the work is done.
+A habit is a rule you mean to keep. A goal is the same kind of commitment with an end date. Satoshi Vow does not split those into different protocols. The difference is the deadline. After that date, silence means the goal was kept.
 
 The point is honesty under observation. If you change the rule, or walk away from it, the previous terms can require a payment to a payee you named. That payee can be a charity, an anti-charity, a friend, or anyone else. The payment is part of the same Bitcoin transaction as the change or end. A later payment does not repair it.
 
@@ -18,9 +18,9 @@ If you care about keeping the record honest, that is still useful. The file is p
 
 ## Completion and proof
 
-When a goal is done, you can complete it. Completion is your public claim. You may attach a proof URL, such as a public post with a photo of a result. That proof is not perfect, and the verifier does not treat it as truth. It does add credibility, because the claim and the evidence sit next to the anchored record.
+A `complete` is optional. You can complete a goal early, or attach a proof URL, such as a public post with a photo of a result. That proof is not perfect, and the verifier does not treat it as truth. It does add credibility, because the claim and the evidence sit next to the anchored record.
 
-Passing a deadline does not complete a habit. The date can pass while the commitment stays open. Completion is a separate act.
+When a deadline passes and you have not ended the commitment, the record treats the goal as completed. Silence means success. Honesty is your responsibility: if you did not keep the commitment, you are expected to say so with an `end`. An `end` on a dated commitment is a failure, including a late admission after the deadline.
 
 ## What stays yours
 

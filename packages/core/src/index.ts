@@ -10,7 +10,7 @@ export {
 export type { EsploraChainProviderOptions } from "./chain";
 export { extractOpReturnPayloads, decodeOpReturnHex, decodeOutputPayload, opReturnScriptHex } from "./opreturn";
 export { parseSv1Payload, isHttpUrl, payloadByteLength } from "./payload";
-export { parseHabitsFile, HabitsSchemaError, isNetwork, isUtcDate, isUntilPast, utcDateString } from "./schema";
+export { parseHabitsFile, HabitsSchemaError, isNetwork, isUtcDate, isUntilPast, daysUntil, utcDateString } from "./schema";
 export {
   TITLE_MAX_CHARS,
   isHabitTitle,

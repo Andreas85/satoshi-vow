@@ -3,8 +3,8 @@ export type Network = "mainnet" | "testnet4";
 export type HabitStatus =
   | "Active"
   | "Ended"
+  | "Failed"
   | "Completed"
-  | "Deadline passed"
   | "Unanchored draft";
 
 export type LooseEndKind =
@@ -143,6 +143,7 @@ export interface VerifiedHabit {
   changeSats: number;
   endSats: number;
   until: string | null;
+  daysRemaining: number | null;
   reason: string | null;
   proofUrl: string | null;
   completeNote: string | null;

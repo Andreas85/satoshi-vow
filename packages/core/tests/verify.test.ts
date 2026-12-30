@@ -123,7 +123,7 @@ describe("start / change / end chains", () => {
       now: NOW,
     });
 
-    expect(result.habits[0].status).toBe("Ended");
+    expect(result.habits[0].status).toBe("Failed");
     expect(result.habits[0].reason).toBe("Moving the practice offline.");
     expect(result.ok).toBe(true);
   });
@@ -248,7 +248,19 @@ describe("sender spoofing", () => {
 });
 
 describe("until and completion", () => {
-  it("marks an anchored start Deadline passed after its until date in UTC", async () => {
+  it("keeps a habit Active while until is still in the future", async () => {
+    const start = startEntry("Daily pages", "2027-12-19");
+    const hash = hashEntry(start);
+    const result = await verifyHabits({
+      habitsJson: file([start]),
+      transactions: [tx({ txid: "55".repeat(32), payload: `SV1:S:${hash}`, height: 10 })],
+      now: NOW,
+    });
+    expect(result.habits[0].status).toBe("Active");
+    expect(result.habits[0].daysRemaining).toBe(365);
+  });
+
+  it("marks an anchored start Completed after its until date when there is no end", async () => {
     const start = startEntry("Daily pages", "2026-12-18");
     const hash = hashEntry(start);
     const result = await verifyHabits({
@@ -256,7 +268,8 @@ describe("until and completion", () => {
       transactions: [tx({ txid: "55".repeat(32), payload: `SV1:S:${hash}`, height: 10 })],
       now: NOW,
     });
-    expect(result.habits[0].status).toBe("Deadline passed");
+    expect(result.habits[0].status).toBe("Completed");
+    expect(result.habits[0].daysRemaining).toBeNull();
   });
 
   it("keeps a habit Active on the until date itself", async () => {
@@ -268,10 +281,11 @@ describe("until and completion", () => {
       now: NOW,
     });
     expect(result.habits[0].status).toBe("Active");
+    expect(result.habits[0].daysRemaining).toBe(0);
   });
 
-  it("marks an anchored complete as Completed and keeps the optional proof", async () => {
-    const start = startEntry("Take the exam", "2026-12-18");
+  it("marks an anchored complete as Completed before the deadline and keeps the optional proof", async () => {
+    const start = startEntry("Take the exam", "2027-12-19");
     const startHash = hashEntry(start);
     const complete = {
       type: "complete" as const,
@@ -291,6 +305,79 @@ describe("until and completion", () => {
     expect(result.habits[0].status).toBe("Completed");
     expect(result.habits[0].completeNote).toBe("Passed the exam.");
     expect(result.habits[0].proofUrl).toBe("https://example.com/result");
+  });
+
+  it("marks an anchored end before the deadline as Failed", async () => {
+    const start = startEntry("Write every morning", "2027-12-19");
+    const startHash = hashEntry(start);
+    const end: EndEntry = { type: "end", prev: startHash, reason: "Stopping early." };
+    const endHash = hashEntry(end);
+    const result = await verifyHabits({
+      habitsJson: file([start, end]),
+      transactions: [
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
+        tx({
+          txid: "33".repeat(32),
+          payload: `SV1:E:${endHash}`,
+          payments: [{ address: CHARITY, value: 300000 }],
+          height: 12,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(result.habits[0].status).toBe("Failed");
+    expect(result.habits[0].reason).toBe("Stopping early.");
+  });
+
+  it("marks an anchored end after the deadline as Failed", async () => {
+    const start = startEntry("Write every morning", "2026-12-18");
+    const startHash = hashEntry(start);
+    const end: EndEntry = { type: "end", prev: startHash, reason: "Admitting this after the date." };
+    const endHash = hashEntry(end);
+    const result = await verifyHabits({
+      habitsJson: file([start, end]),
+      transactions: [
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
+        tx({
+          txid: "33".repeat(32),
+          payload: `SV1:E:${endHash}`,
+          payments: [{ address: CHARITY, value: 300000 }],
+          height: 12,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(result.habits[0].status).toBe("Failed");
+    expect(result.habits[0].reason).toBe("Admitting this after the date.");
+  });
+
+  it("marks an anchored end without until as Ended", async () => {
+    const start: StartEntry = {
+      type: "start",
+      rule: "Write every morning",
+      change_sats: 200000,
+      end_sats: 300000,
+      change_payees: { charity: CHARITY },
+      end_payees: { charity: CHARITY },
+    };
+    const startHash = hashEntry(start);
+    const end: EndEntry = { type: "end", prev: startHash, reason: "Moving the practice offline." };
+    const endHash = hashEntry(end);
+    const result = await verifyHabits({
+      habitsJson: file([start, end]),
+      transactions: [
+        tx({ txid: "11".repeat(32), payload: `SV1:S:${startHash}`, height: 10 }),
+        tx({
+          txid: "33".repeat(32),
+          payload: `SV1:E:${endHash}`,
+          payments: [{ address: CHARITY, value: 300000 }],
+          height: 12,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(result.habits[0].status).toBe("Ended");
+    expect(result.habits[0].until).toBeNull();
   });
 });
 

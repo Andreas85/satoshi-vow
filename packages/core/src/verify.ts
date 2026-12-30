@@ -9,7 +9,7 @@ import { hashEntry } from "./hash";
 import { extractOpReturnPayloads } from "./opreturn";
 import { parseSv1Payload } from "./payload";
 import { changePayees, endPayees, formatPayees, payeeAddresses } from "./payees";
-import { isUntilPast, parseHabitsFile, utcDateString } from "./schema";
+import { daysUntil, isUntilPast, parseHabitsFile, utcDateString } from "./schema";
 import type {
   AnchoredAction,
   ChainProvider,
@@ -369,9 +369,9 @@ function buildHabits(
 
     let status: HabitStatus;
     if (!sawAnchored) status = "Unanchored draft";
-    else if (ended) status = "Ended";
+    else if (ended) status = until ? "Failed" : "Ended";
     else if (completed) status = "Completed";
-    else if (tipAnchoredStartOrChange && until && isUntilPast(until, now)) status = "Deadline passed";
+    else if (tipAnchoredStartOrChange && until && isUntilPast(until, now)) status = "Completed";
     else status = "Active";
 
     habits.push({
@@ -384,6 +384,7 @@ function buildHabits(
       changeSats,
       endSats,
       until,
+      daysRemaining: status === "Active" && until ? daysUntil(until, now) : null,
       reason,
       proofUrl,
       completeNote,
