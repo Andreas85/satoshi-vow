@@ -126,8 +126,10 @@ export function VerifierApp() {
     <div className="page">
       <header className={`hero${foundRecord ? " hero-compact" : ""}`}>
         <a className="brand-row" href="/">
-          <img className="logo" src="/favicon.svg" alt="" width={36} height={36} />
-          <p className="brand">Satoshi Vow</p>
+          <img className="logo" src="/favicon.svg" alt="" width={30} height={30} />
+          <p className="brand">
+            SATOSHI VOW <small>/ verifier</small>
+          </p>
         </a>
         {foundRecord ? null : (
           <>

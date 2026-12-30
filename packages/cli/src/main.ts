@@ -5,7 +5,14 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { formatPayees, hashEntry, isNetwork, parseHabitsFile, verifyHabits } from "@satoshi-vow/core";
+import {
+  formatPayees,
+  habitDisplayTitle,
+  hashEntry,
+  isNetwork,
+  parseHabitsFile,
+  verifyHabits,
+} from "@satoshi-vow/core";
 import type { Network, Payees } from "@satoshi-vow/core";
 
 async function main(argv: string[]): Promise<number> {
@@ -38,13 +45,15 @@ async function hashCommand(args: string[]): Promise<number> {
     const rows = habits.entries.map((entry, index) => ({
       index,
       type: entry.type,
+      title: entry.type === "start" || entry.type === "change" ? (entry.title ?? null) : null,
       hash: hashEntry(entry),
     }));
     if (args.includes("--json")) {
       console.log(JSON.stringify(rows, null, 2));
     } else {
       for (const row of rows) {
-        console.log(`${row.index}\t${row.type}\t${row.hash}`);
+        const title = row.title ? `\t${row.title}` : "";
+        console.log(`${row.index}\t${row.type}\t${row.hash}${title}`);
       }
     }
     return 0;
@@ -116,7 +125,8 @@ function printResult(result: Awaited<ReturnType<typeof verifyHabits>>): void {
   if (result.habits.length > 0) {
     console.log("Habits:");
     for (const habit of result.habits) {
-      console.log(`- [${habit.status}] ${habit.rule}`);
+      console.log(`- [${habit.status}] ${habitDisplayTitle(habit.title, habit.rule)}`);
+      console.log(`  ${habit.rule}`);
       console.log(
         `  ${habit.until ? `until ${habit.until} · ` : ""}change ${habit.changeSats} sats · end ${habit.endSats} sats`,
       );
@@ -132,7 +142,13 @@ function printResult(result: Awaited<ReturnType<typeof verifyHabits>>): void {
   if (result.unanchoredDrafts.length > 0) {
     console.log("Unanchored drafts:");
     for (const draft of result.unanchoredDrafts) {
-      console.log(`- ${draft.entry.type} ${draft.hash}`);
+      const label =
+        draft.entry.type === "start" || draft.entry.type === "change"
+          ? habitDisplayTitle(draft.entry.title, draft.entry.rule)
+          : draft.entry.type === "end"
+            ? draft.entry.reason
+            : draft.entry.note || "Completed";
+      console.log(`- ${draft.entry.type} ${draft.hash} ${label}`);
     }
     console.log("");
   }

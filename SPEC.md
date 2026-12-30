@@ -38,6 +38,7 @@ The filename is free. A Satoshi Vow record is a JSON object:
 ```json
 {
   "type": "start",
+  "title": "Daily walk",
   "rule": "...",
   "change_sats": 200000,
   "end_sats": 300000,
@@ -58,6 +59,7 @@ The filename is free. A Satoshi Vow record is a JSON object:
 {
   "type": "change",
   "prev": "<43-char-hash>",
+  "title": "Daily walk",
   "rule": "...",
   "change_sats": 200000,
   "end_sats": 300000,
@@ -96,6 +98,10 @@ The filename is free. A Satoshi Vow record is a JSON object:
 Rules:
 
 - `rule` and `reason` are non-empty strings.
+- `title` is optional on `start` and `change` entries. When present, it is a plain-text string, already trimmed, 1–80 characters, with no line breaks. It is part of the entry, so it is included in the entry hash. Entries without `title` stay valid, and their hashes do not change.
+- On a `change` entry, a present `title` replaces the habit's title. An omitted `title` keeps the previous title.
+- `complete` and `end` entries do not take a `title`.
+- A viewer shows the current title. If a habit has none, it falls back to the first sentence of the rule, truncated to about 80 characters.
 - `change_sats` and `end_sats` are integers greater than or equal to 0.
 - `change_payees` and `end_payees` are objects that map a payee name to a Bitcoin address. Each object must contain at least one payee. Names are non-empty strings. A payee may be a charity, an anti-charity, a friend, or any other recipient.
 - `until` is optional. When present, it is a UTC calendar date, `YYYY-MM-DD`. A habit with `until` is a commitment with a deadline. A habit without `until` stays open until it is completed or ended.
@@ -116,7 +122,7 @@ Each object in `entries` is hashed on its own.
 
 The result is exactly 43 ASCII characters from the alphabet `A–Z a–z 0–9 - _`.
 
-`profile` and the surrounding JSON object are not part of an entry hash.
+`profile` and the surrounding JSON object are not part of an entry hash. Optional fields such as `title` are hashed when they are present on the entry.
 
 ## 4. On-chain payloads
 
