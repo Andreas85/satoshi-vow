@@ -19,6 +19,19 @@
         "open-books": "tb1q8openbooks4charity0address0demo9k2m1"
       },
       "until": "2027-12-19"
+    },
+    {
+      "type": "start",
+      "title": "No coffee",
+      "rule": "I do not drink coffee, or any caffeinated beverages stronger than black tea.",
+      "change_sats": 200000,
+      "end_sats": 300000,
+      "change_payees": {
+        "open-books": "tb1q8openbooks4charity0address0demo9k2m1"
+      },
+      "end_payees": {
+        "open-books": "tb1q8openbooks4charity0address0demo9k2m1"
+      }
     }
   ]
 }

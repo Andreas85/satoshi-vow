@@ -1,5 +1,6 @@
 import { isEntryHash } from "./hash";
 import { isHttpUrl } from "./payload";
+import { isHabitTitle, TITLE_MAX_CHARS } from "./title";
 import type {
   ChangeEntry,
   CompleteEntry,
@@ -123,10 +124,11 @@ function parseStart(value: Record<string, unknown>, index: number, issues: strin
   const before = issues.length;
   rejectUnknown(
     value,
-    ["type", "rule", "change_sats", "end_sats", "change_payees", "end_payees", "until"],
+    ["type", "title", "rule", "change_sats", "end_sats", "change_payees", "end_payees", "until"],
     `entries[${index}]`,
     issues,
   );
+  const title = parseOptionalTitle(value.title, `entries[${index}].title`, issues);
   const rule = parseNonEmptyString(value.rule, `entries[${index}].rule`, issues);
   const changeSats = parseSats(value.change_sats, `entries[${index}].change_sats`, issues);
   const endSats = parseSats(value.end_sats, `entries[${index}].end_sats`, issues);
@@ -136,6 +138,7 @@ function parseStart(value: Record<string, unknown>, index: number, issues: strin
     return null;
   }
   const entry: StartEntry = { type: "start", rule, change_sats: changeSats, end_sats: endSats, ...payees };
+  if (title) entry.title = title;
   if (until) entry.until = until;
   return entry;
 }
@@ -144,11 +147,12 @@ function parseChange(value: Record<string, unknown>, index: number, issues: stri
   const before = issues.length;
   rejectUnknown(
     value,
-    ["type", "prev", "rule", "change_sats", "end_sats", "change_payees", "end_payees", "until"],
+    ["type", "prev", "title", "rule", "change_sats", "end_sats", "change_payees", "end_payees", "until"],
     `entries[${index}]`,
     issues,
   );
   const prev = parseHash(value.prev, `entries[${index}].prev`, issues);
+  const title = parseOptionalTitle(value.title, `entries[${index}].title`, issues);
   const rule = parseNonEmptyString(value.rule, `entries[${index}].rule`, issues);
   const changeSats = parseSats(value.change_sats, `entries[${index}].change_sats`, issues);
   const endSats = parseSats(value.end_sats, `entries[${index}].end_sats`, issues);
@@ -172,6 +176,7 @@ function parseChange(value: Record<string, unknown>, index: number, issues: stri
     end_sats: endSats,
     ...payees,
   };
+  if (title) entry.title = title;
   if (until) entry.until = until;
   return entry;
 }
@@ -212,6 +217,7 @@ function parsePayees(value: unknown, label: string, issues: string[]): Payees | 
 
 function parseEnd(value: Record<string, unknown>, index: number, issues: string[]): EndEntry | null {
   const before = issues.length;
+  rejectTitleOnClosedEntry(value, index, issues);
   rejectUnknown(value, ["type", "prev", "reason"], `entries[${index}]`, issues);
   const prev = parseHash(value.prev, `entries[${index}].prev`, issues);
   const reason = parseNonEmptyString(value.reason, `entries[${index}].reason`, issues);
@@ -221,6 +227,7 @@ function parseEnd(value: Record<string, unknown>, index: number, issues: string[
 
 function parseComplete(value: Record<string, unknown>, index: number, issues: string[]): CompleteEntry | null {
   const before = issues.length;
+  rejectTitleOnClosedEntry(value, index, issues);
   rejectUnknown(value, ["type", "prev", "note", "proof_url"], `entries[${index}]`, issues);
   const prev = parseHash(value.prev, `entries[${index}].prev`, issues);
   const note = parseOptionalNonEmptyString(value.note, `entries[${index}].note`, issues);
@@ -247,6 +254,37 @@ function parseDate(value: unknown, label: string, issues: string[]): string | nu
 function parseOptionalDate(value: unknown, label: string, issues: string[]): string | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   return parseDate(value, label, issues) ?? undefined;
+}
+
+function parseOptionalTitle(value: unknown, label: string, issues: string[]): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") {
+    issues.push(`${label} must be a string`);
+    return undefined;
+  }
+  if (value !== value.trim()) {
+    issues.push(`${label} must be trimmed`);
+    return undefined;
+  }
+  if (!isHabitTitle(value)) {
+    if (/[\n\r\u2028\u2029]/.test(value)) {
+      issues.push(`${label} must not contain line breaks`);
+    } else {
+      issues.push(`${label} must be a trimmed plain-text string of 1 to ${TITLE_MAX_CHARS} characters`);
+    }
+    return undefined;
+  }
+  return value;
+}
+
+function rejectTitleOnClosedEntry(
+  value: Record<string, unknown>,
+  index: number,
+  issues: string[],
+): void {
+  if ("title" in value) {
+    issues.push(`entries[${index}].title is only allowed on start and change entries`);
+  }
 }
 
 function parseOptionalNonEmptyString(value: unknown, label: string, issues: string[]): string | undefined {
@@ -284,6 +322,7 @@ function rejectUnknown(
   issues: string[],
 ): void {
   for (const key of Object.keys(value)) {
+    if (key === "title" && !allowed.includes("title")) continue;
     if (!allowed.includes(key)) issues.push(`${label} has unknown field "${key}"`);
   }
 }

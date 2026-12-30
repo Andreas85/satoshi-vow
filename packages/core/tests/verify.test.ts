@@ -41,6 +41,7 @@ describe("start / change / end chains", () => {
     expect(result.errors).toEqual([]);
     expect(result.habits).toHaveLength(1);
     expect(result.habits[0].status).toBe("Active");
+    expect(result.habits[0].title).toBeNull();
     expect(result.looseEnds).toEqual([]);
     expect(result.ok).toBe(true);
   });

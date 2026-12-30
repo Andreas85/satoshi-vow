@@ -11,6 +11,13 @@ export type { EsploraChainProviderOptions } from "./chain";
 export { extractOpReturnPayloads, decodeOpReturnHex, decodeOutputPayload, opReturnScriptHex } from "./opreturn";
 export { parseSv1Payload, isHttpUrl, payloadByteLength } from "./payload";
 export { parseHabitsFile, HabitsSchemaError, isNetwork, isUtcDate, isUntilPast, utcDateString } from "./schema";
+export {
+  TITLE_MAX_CHARS,
+  isHabitTitle,
+  habitDisplayTitle,
+  fallbackTitleFromRule,
+  firstSentence,
+} from "./title";
 export { changePayees, endPayees, formatPayees, payeeAddresses } from "./payees";
 export { fetchHabitsJson } from "./fetch-habits";
 export {
